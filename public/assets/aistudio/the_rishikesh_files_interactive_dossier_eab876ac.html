@@ -1,0 +1,1728 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>THE RISHIKESH FILES — Interactive Dossier</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+          colors: {
+            surface: {
+              950: '#09090d',
+              900: '#111118',
+              850: '#171720',
+              800: '#1f1f2b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    html { scroll-behavior: smooth; font-family: 'Inter', system-ui, sans-serif; }
+    body { overflow-x: hidden; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* DM Bubble Styles */
+    .dm-right {
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      color: #ffffff;
+      border-radius: 18px 18px 4px 18px;
+    }
+    .dm-left {
+      border-radius: 18px 18px 18px 4px;
+    }
+
+    /* Smooth accordion */
+    .accordion-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.24s ease-out;
+    }
+    .accordion-content.open {
+      grid-template-rows: 1fr;
+    }
+    .accordion-inner { overflow: hidden; }
+
+    /* Bottom nav safe area */
+    .pb-safe {
+      padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+    }
+    .bottom-nav-safe {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* Subtle pulse */
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .pulse-dot { animation: softPulse 2.2s infinite; }
+
+    /* Highlight flash when jumping */
+    @keyframes flashRing {
+      0% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.75); }
+      70% { box-shadow: 0 0 0 10px rgba(139, 92, 246, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); }
+    }
+    .flash-highlight { animation: flashRing 1.1s ease-out 2; }
+
+    /* Blurred redacted line */
+    .redacted-blur {
+      filter: blur(4px);
+      user-select: none;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-surface-950 dark:text-slate-100 antialiased selection:bg-violet-500/30">
+
+  <!-- Top Reading Progress Bar -->
+  <div class="fixed top-0 left-0 right-0 z-50 h-[3px] bg-transparent">
+    <div id="scrollProgress" class="h-full w-0 bg-gradient-to-r from-violet-500 via-rose-500 to-amber-500 transition-[width] duration-100"></div>
+  </div>
+
+  <!-- Mobile Top Header (Mobile-First Compact Bar) -->
+  <header class="lg:hidden sticky top-0 z-40 backdrop-blur-xl bg-white/90 dark:bg-surface-950/90 border-b border-slate-200/80 dark:border-white/10">
+    <div class="flex items-center justify-between px-3.5 h-14 gap-2">
+      <button id="mobileBrandBtn" class="flex items-center gap-2.5 text-left min-w-0 min-h-[44px]">
+        <span class="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-600 to-rose-500 flex items-center justify-center text-white font-extrabold text-sm shadow-md shadow-violet-500/20 shrink-0">✘</span>
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold tracking-wider uppercase leading-none truncate">Rishikesh Files</div>
+          <div id="mobileTabLabel" class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">Executive Brief</div>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button class="open-paywall-btn h-9 px-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white text-[11px] font-extrabold tracking-wide flex items-center gap-1 shadow-md shadow-rose-500/20 active:scale-95 transition">
+          <i data-lucide="lock" class="w-3 h-3"></i>
+          <span>SHOW ALL</span>
+        </button>
+        <button id="mobileSearchBtn" aria-label="Search dossier" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 bg-slate-100/80 dark:bg-white/5 active:scale-95 transition">
+          <i data-lucide="search" class="w-4 h-4"></i>
+        </button>
+        <button id="mobileThemeBtn" aria-label="Toggle theme" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 bg-slate-100/80 dark:bg-white/5 active:scale-95 transition">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- App Shell: Desktop Sidebar + Main Content -->
+  <div class="min-h-screen lg:flex">
+
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-72 lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-white/10 bg-white/95 dark:bg-surface-900/95 backdrop-blur-xl z-30">
+      <div class="p-5 border-b border-slate-200 dark:border-white/10">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-600 via-fuchsia-600 to-rose-500 flex items-center justify-center text-white font-extrabold text-lg shadow-lg shadow-violet-500/25">✘</div>
+            <div>
+              <h1 class="text-sm font-extrabold tracking-wider uppercase">The Rishikesh Files</h1>
+              <div class="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-dot"></span>
+                <span>Rishikesh Edition • 171 Chats</span>
+              </div>
+            </div>
+          </div>
+          <button id="desktopThemeBtn" title="Toggle theme" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition">
+            <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+            <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+          </button>
+        </div>
+
+        <!-- Desktop Search -->
+        <div class="mt-4 relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="desktopSearchInput" type="text" placeholder="Search quotes, names, tea..." class="w-full pl-9 pr-8 py-2 text-xs rounded-xl bg-slate-100 dark:bg-surface-850 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-violet-500/60 placeholder:text-slate-400" />
+          <button id="desktopClearSearch" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Desktop Nav -->
+      <nav id="desktopNav" class="p-3 space-y-1 flex-1 overflow-y-auto no-scrollbar"></nav>
+
+      <!-- Desktop SHOW ALL Paywall CTA -->
+      <div class="px-4 pb-3">
+        <button class="open-paywall-btn w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:opacity-95 text-white text-xs font-extrabold tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-rose-500/20 transition">
+          <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+          <span>SHOW ALL CENSORED CHATS</span>
+        </button>
+      </div>
+
+      <!-- Desktop Controls Footer -->
+      <div class="p-4 border-t border-slate-200 dark:border-white/10 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <i data-lucide="languages" class="w-3.5 h-3.5 text-violet-500"></i>
+            English Translations
+          </span>
+          <button id="desktopTranslateToggle" role="switch" aria-checked="true" class="w-10 h-5 rounded-full bg-violet-600 relative transition-colors">
+            <span id="desktopTranslateKnob" class="block w-4 h-4 rounded-full bg-white shadow transform translate-x-5 transition-transform"></span>
+          </button>
+        </div>
+        <div class="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed">
+          Strictly Rishikesh’s verified archive • 40,685 typed messages scanned.
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <main class="flex-1 lg:pl-72 pb-safe lg:pb-14">
+      <div class="max-w-4xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-3.5 lg:pt-8">
+
+        <!-- Mobile Quick Controls Strip (Translations toggle) -->
+        <div class="lg:hidden flex items-center justify-between gap-2 mb-3.5 px-3 py-2 rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10">
+          <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <i data-lucide="languages" class="w-3.5 h-3.5 text-violet-500"></i>
+            Manglish → English
+          </span>
+          <button id="mobileTranslateBtn" class="px-3 py-1 rounded-xl text-xs font-bold bg-violet-600 text-white transition active:scale-95">
+            <span id="mobileTranslateText">ON</span>
+          </button>
+        </div>
+
+        <!-- Active Filter Banner -->
+        <div id="activeFilterBar" class="hidden mb-4 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-violet-500/10 border border-violet-500/30 text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="filter" class="w-3.5 h-3.5 text-violet-500 shrink-0"></i>
+            <span id="activeFilterText" class="font-medium text-violet-700 dark:text-violet-300 truncate"></span>
+          </div>
+          <button id="clearAllFiltersBtn" class="px-3 py-1.5 rounded-lg bg-violet-600 text-white font-semibold hover:bg-violet-500 transition shrink-0">Reset</button>
+        </div>
+
+        <!-- Search Results View -->
+        <section id="searchResultsSection" class="hidden space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold">Matching Receipts</h2>
+            <span id="searchCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300"></span>
+          </div>
+          <div id="searchResultsList" class="space-y-3"></div>
+        </section>
+
+        <!-- TAB 1: BRIEF (EXECUTIVE SUMMARY) -->
+        <section id="tab-brief" class="tab-panel space-y-5 sm:space-y-6">
+          <!-- Hero Dossier Card -->
+          <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-surface-900 to-violet-950 text-white p-5 sm:p-7 border border-white/10 shadow-xl">
+            <div class="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-violet-600/20 blur-3xl pointer-events-none"></div>
+            <div class="absolute -left-10 -bottom-12 w-40 h-40 rounded-full bg-rose-500/20 blur-3xl pointer-events-none"></div>
+            <div class="relative">
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-[11px] font-semibold tracking-wide uppercase text-violet-200">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-400 pulse-dot"></span>
+                Rishikesh Archive • @_rrishikeshh_
+              </div>
+              <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-3 leading-tight">
+                171 Chats. 40,685 Messages.<br class="hidden sm:inline" /> All Eyes on ✘.
+              </h2>
+              <p class="text-[13.5px] sm:text-sm text-slate-300 mt-2.5 max-w-2xl leading-relaxed">
+                Filtered strictly to <strong class="text-white">Rishikesh (✘)</strong>—mapping his scripted girlfriend alibi, flirting on the side, playboy callouts, account gaslighting, and burner-account receipts.
+              </p>
+
+              <!-- Compact Stats Row -->
+              <div class="grid grid-cols-3 gap-2 sm:gap-4 mt-5">
+                <div class="rounded-2xl bg-white/5 border border-white/10 p-3 text-center sm:text-left">
+                  <div class="text-lg sm:text-2xl font-extrabold text-white">171</div>
+                  <div class="text-[11px] text-slate-400 font-medium">Chats Scanned</div>
+                </div>
+                <div class="rounded-2xl bg-white/5 border border-white/10 p-3 text-center sm:text-left">
+                  <div class="text-lg sm:text-2xl font-extrabold text-rose-400">4+</div>
+                  <div class="text-[11px] text-slate-400 font-medium">Flirt / GF Arcs</div>
+                </div>
+                <div class="rounded-2xl bg-white/5 border border-white/10 p-3 text-center sm:text-left">
+                  <div class="text-lg sm:text-2xl font-extrabold text-amber-400">15</div>
+                  <div class="text-[11px] text-slate-400 font-medium">Key Threads</div>
+                </div>
+              </div>
+
+              <!-- Hero SHOW ALL CTA -->
+              <div class="mt-5 flex flex-col sm:flex-row gap-2.5">
+                <button data-next-tab="dating" class="next-tab-btn flex-1 sm:flex-none min-h-[44px] px-5 py-2.5 rounded-2xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition active:scale-[0.98]">
+                  <span>Start Reading Timeline</span>
+                  <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+                <button class="open-paywall-btn flex-1 sm:flex-none min-h-[44px] px-5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-amber-400/40 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-2 transition active:scale-[0.98]">
+                  <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-400"></i>
+                  <span>SHOW ALL (Censored)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Top 3 Plot Twists (Swipeable Snap Cards on Mobile, 3-col Grid on PC) -->
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Start Here — Biggest Plot Twists</h3>
+              <span class="text-[11px] text-slate-400 sm:hidden">Swipe →</span>
+              <span class="hidden sm:inline text-[11px] text-slate-400">Tap to jump</span>
+            </div>
+            <div class="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3 -mx-3.5 px-3.5 sm:grid sm:grid-cols-3 sm:mx-0 sm:px-0 pb-1">
+              <button data-jump-tab="dating" data-jump-id="arc-meenu-script" class="jump-btn snap-center shrink-0 w-[82vw] max-w-[300px] sm:w-auto sm:max-w-none group text-left p-4 rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 hover:border-violet-500/50 transition shadow-sm">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-400">Plot Twist #1</span>
+                  <i data-lucide="arrow-up-right" class="w-4 h-4 text-slate-400 group-hover:text-violet-400 transition"></i>
+                </div>
+                <div class="font-bold text-sm mt-2.5 leading-snug">The Scripted Girlfriend Alibi</div>
+                <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">Coached Sreelu word-for-word on a Nesto date story so Krish would believe Meenakshi was his GF.</p>
+              </button>
+
+              <button data-jump-tab="beef" data-jump-id="beef-adarsh" class="jump-btn snap-center shrink-0 w-[82vw] max-w-[300px] sm:w-auto sm:max-w-none group text-left p-4 rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 hover:border-amber-500/50 transition shadow-sm">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">Plot Twist #2</span>
+                  <i data-lucide="arrow-up-right" class="w-4 h-4 text-slate-400 group-hover:text-amber-400 transition"></i>
+                </div>
+                <div class="font-bold text-sm mt-2.5 leading-snug">The 26-Minute Gaslight</div>
+                <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">Bragged about being inside Adarsh’s Insta at 19:37—then denied it and offered to “hack/trace” the culprit at 20:03.</p>
+              </button>
+
+              <button data-jump-tab="dating" data-jump-id="arc-flirting" class="jump-btn snap-center shrink-0 w-[82vw] max-w-[300px] sm:w-auto sm:max-w-none group text-left p-4 rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 hover:border-rose-500/50 transition shadow-sm">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400">Plot Twist #3</span>
+                  <i data-lucide="arrow-up-right" class="w-4 h-4 text-slate-400 group-hover:text-rose-400 transition"></i>
+                </div>
+                <div class="font-bold text-sm mt-2.5 leading-snug">Flirting on the Side & “PLAYBOY”</div>
+                <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">Slid into revaa’s DMs, confessed to Sreelakshmi, and got roasted by cousin Vaiga as an “Onnonora playboy.”</p>
+              </button>
+            </div>
+          </div>
+
+          <!-- Profile + Cast Filter Bento -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Account Owner Profile -->
+            <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 p-4 sm:p-5">
+              <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <i data-lucide="user-check" class="w-4 h-4 text-violet-500"></i>
+                Subject Profile
+              </div>
+              <div class="mt-3 space-y-2.5 text-[13px] sm:text-xs">
+                <div class="flex justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-white/5">
+                  <span class="text-slate-500 dark:text-slate-400">Name & Handle</span>
+                  <span class="font-semibold text-right">Rishikesh (✘) • @_rrishikeshh_</span>
+                </div>
+                <div class="flex justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-white/5">
+                  <span class="text-slate-500 dark:text-slate-400">School & Grade</span>
+                  <span class="font-semibold text-right">MESC • Class 8A (b. 2012)</span>
+                </div>
+                <div class="flex justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-white/5">
+                  <span class="text-slate-500 dark:text-slate-400">Location</span>
+                  <span class="font-semibold text-right">Ponnani / Changaramkulam</span>
+                </div>
+                <div class="flex justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-white/5">
+                  <span class="text-slate-500 dark:text-slate-400">Activities</span>
+                  <span class="font-semibold text-right">Video Editing, Kalari, Drama</span>
+                </div>
+                <div class="flex justify-between gap-2 py-1.5">
+                  <span class="text-slate-500 dark:text-slate-400">Status (Dec 5)</span>
+                  <span class="font-semibold text-rose-500 text-right">Devices restricted by parents</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive Cast Filter (Horizontal Scroll on Mobile, Wrap on PC) -->
+            <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 p-4 sm:p-5">
+              <div class="flex items-center justify-between">
+                <span class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <i data-lucide="users" class="w-4 h-4 text-rose-500"></i>
+                  Tap a Name to Filter Receipts
+                </span>
+              </div>
+              <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-2">
+                Tap anyone linked to Rishikesh’s drama to pull every matching quote:
+              </p>
+              <div id="castChips" class="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-2 mt-3.5 pb-1"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: DATING & FLIRTING TIMELINE -->
+        <section id="tab-dating" class="tab-panel hidden space-y-4 sm:space-y-5">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-rose-500">Section 02</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5">Dating, Crushes & Flirting</h2>
+            <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1">Tap any card to open exact DM bubbles & translations.</p>
+          </div>
+
+          <div id="datingFilters" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+          <div id="datingTimeline" class="relative pl-4 sm:pl-6 border-l-2 border-slate-200 dark:border-white/10 space-y-3.5"></div>
+
+          <div class="flex justify-end pt-2">
+            <button data-next-tab="beef" class="next-tab-btn min-h-[44px] inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-lg shadow-amber-500/20 transition">
+              <span>Next: Conflicts & Backstabbing</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </section>
+
+        <!-- TAB 3: CONFLICTS, BEEF & BACKSTABBING -->
+        <section id="tab-beef" class="tab-panel hidden space-y-4 sm:space-y-5">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-500">Section 03</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5">Conflicts, Beef & Backstabbing</h2>
+            <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1">Rishikesh’s gaslighting, snitching, page turf wars, and leaked chats.</p>
+          </div>
+
+          <div id="beefFilters" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+          <div id="beefList" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4"></div>
+
+          <div class="flex justify-end pt-2">
+            <button data-next-tab="sus" class="next-tab-btn min-h-[44px] inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-600/20 transition">
+              <span>Next: Secrets & Red Flags</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </section>
+
+        <!-- TAB 4: SECRETS, RED FLAGS & SUS BEHAVIOR -->
+        <section id="tab-sus" class="tab-panel hidden space-y-4 sm:space-y-5">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-red-500">Section 04</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5">Secrets, Red Flags & Sus Behavior</h2>
+            <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1">Fake accounts, password sharing, underage riding, and staged leaks.</p>
+          </div>
+
+          <div id="susGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4"></div>
+
+          <div class="flex justify-end pt-2">
+            <button data-next-tab="chats" class="next-tab-btn min-h-[44px] inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold shadow-lg shadow-violet-600/20 transition">
+              <span>Open Chat Receipts</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </section>
+
+        <!-- TAB 5: CHAT-BY-CHAT RECEIPTS -->
+        <section id="tab-chats" class="tab-panel hidden space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-violet-500">Section 05</span>
+              <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5">Chat-by-Chat Receipts</h2>
+              <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1">15 noteworthy Rishikesh threads with exact quotes & translations.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="toggleAllChatsBtn" class="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-white/10 bg-white dark:bg-surface-900 hover:bg-slate-100 dark:hover:bg-white/10 transition">
+                Expand All
+              </button>
+              <button class="open-paywall-btn min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-rose-500 text-white flex items-center gap-1.5 shadow-sm transition active:scale-95">
+                <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                <span>SHOW ALL</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="chatTagFilters" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+          <div id="chatsAccordion" class="space-y-3"></div>
+
+          <!-- Censored Teaser Banner at Bottom of Chats -->
+          <div class="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-rose-500/10 to-violet-500/10 p-5 text-center space-y-3">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] font-extrabold uppercase tracking-wider">
+              <i data-lucide="lock" class="w-3 h-3"></i>
+              14 Redacted Threads Hidden
+            </div>
+            <div class="font-extrabold text-base">Want to see the Censored Chats?</div>
+            <p class="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+              Some chats were censored from the public preview. Unlock the complete uncensored Rishikesh archive below.
+            </p>
+            <button class="open-paywall-btn min-h-[44px] px-6 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white text-xs font-extrabold tracking-wide shadow-lg shadow-rose-500/25 active:scale-95 transition">
+              SHOW ALL CENSORED CHATS →
+            </button>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 backdrop-blur-xl bg-white/95 dark:bg-surface-900/95 border-t border-slate-200 dark:border-white/10 bottom-nav-safe shadow-[0_-6px_24px_rgba(0,0,0,0.2)]">
+    <div id="mobileBottomNav" class="grid grid-cols-5 h-16 max-w-lg mx-auto px-1"></div>
+  </nav>
+
+  <!-- Mobile Bottom-Sheet Search Modal -->
+  <div id="mobileSearchModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div class="w-full sm:max-w-lg bg-white dark:bg-surface-900 rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 dark:border-white/10 shadow-2xl p-4 pb-8 sm:pb-5">
+      <div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-white/20 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input id="mobileSearchInput" type="text" placeholder="Search Dhana, revaa, playboy, Adarsh..." class="w-full pl-10 pr-4 py-3 text-sm rounded-2xl bg-slate-100 dark:bg-surface-850 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-violet-500" />
+        </div>
+        <button id="closeMobileSearch" class="min-h-[44px] px-3.5 text-xs font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white">Done</button>
+      </div>
+      <div class="mt-3.5 flex flex-wrap gap-2">
+        <span class="text-[11px] text-slate-400 w-full">Quick searches:</span>
+        <button data-quick-search="Dhana" class="quick-search-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-white/5 hover:bg-violet-500/20">Dhana</button>
+        <button data-quick-search="Meenakshi" class="quick-search-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-white/5 hover:bg-violet-500/20">Meenakshi</button>
+        <button data-quick-search="revaa" class="quick-search-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-white/5 hover:bg-violet-500/20">revaa</button>
+        <button data-quick-search="playboy" class="quick-search-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-white/5 hover:bg-violet-500/20">playboy</button>
+        <button data-quick-search="Adarsh" class="quick-search-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-white/5 hover:bg-violet-500/20">Adarsh</button>
+        <button data-quick-search="Distant" class="quick-search-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-white/5 hover:bg-violet-500/20">Distant frnd</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fake ₹5,000 Paywall Modal (Bottom Sheet on Mobile, Centered Card on PC) -->
+  <div id="paywallModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-4">
+    <div class="w-full sm:max-w-md bg-white dark:bg-surface-900 rounded-t-3xl sm:rounded-3xl border-t sm:border border-amber-500/30 shadow-2xl overflow-hidden">
+      <div class="p-5 pb-7 sm:p-6 space-y-4">
+        <div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-white/20 mx-auto sm:hidden"></div>
+
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-rose-500 flex items-center justify-center text-white shadow-lg shadow-rose-500/25 shrink-0">
+              <i data-lucide="lock" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-500">VIP Classified Access</span>
+              <h3 class="text-lg font-extrabold leading-tight">Unlock Censored Chats</h3>
+            </div>
+          </div>
+          <button id="closePaywallBtn" aria-label="Close paywall" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Fake Blurred Preview -->
+        <div class="rounded-2xl bg-slate-100 dark:bg-surface-950 border border-slate-200 dark:border-white/10 p-3.5 space-y-2 relative overflow-hidden">
+          <div class="flex items-center justify-between text-[11px] font-bold text-rose-500">
+            <span>● CENSORED PREVIEW</span>
+            <span>14 LOCKED CHATS</span>
+          </div>
+          <div class="redacted-blur text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
+            <p>[2026-12-06] ✘: Eda ith aarodum parayaruth, full scene aavum...</p>
+            <p>[2026-12-11] ✘: Deleted voice notes + hidden DMs archive...</p>
+          </div>
+        </div>
+
+        <!-- Price Box -->
+        <div class="rounded-2xl bg-gradient-to-r from-amber-500/10 to-rose-500/10 border border-amber-500/30 p-4 flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-slate-700 dark:text-slate-200">Full Uncensored Dossier</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Instant access • All censored chats</div>
+          </div>
+          <div class="text-right">
+            <div class="text-2xl font-extrabold text-amber-500 leading-none">₹5,000</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">One-time fee</div>
+          </div>
+        </div>
+
+        <!-- Pay Button -> Rickroll -->
+        <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" target="_blank" rel="noopener noreferrer" class="w-full min-h-[48px] py-3 px-5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:opacity-95 text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-xl shadow-rose-500/25 active:scale-[0.98] transition">
+          <i data-lucide="unlock" class="w-4 h-4"></i>
+          <span>Pay ₹5,000 to See Censored Chats</span>
+        </a>
+
+        <button id="cancelPaywallBtn" class="w-full py-2 text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition">
+          Maybe later, take me back
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // VERIFIED RISHIKESH-ONLY DOSSIER DATA
+    // =========================================================================
+
+    const TABS = [
+      { id: 'brief', label: 'Brief', fullLabel: 'Executive Brief', icon: 'sparkles', color: 'text-violet-500', count: '3 twists' },
+      { id: 'dating', label: 'Dating', fullLabel: 'Dating & Flirting', icon: 'heart', color: 'text-rose-500', count: '12 events' },
+      { id: 'beef', label: 'Beef', fullLabel: 'Conflicts & Beef', icon: 'flame', color: 'text-amber-500', count: '6 cases' },
+      { id: 'sus', label: 'Sus', fullLabel: 'Secrets & Red Flags', icon: 'shield-alert', color: 'text-red-500', count: '4 files' },
+      { id: 'chats', label: 'Chats', fullLabel: 'Chat Receipts', icon: 'message-square-text', color: 'text-indigo-500', count: '15 chats' }
+    ];
+
+    const CAST = [
+      { name: 'Dhana', role: 'Main GF (Aug–Dec)' },
+      { name: 'Meenakshi', role: 'Scripted GF Arc' },
+      { name: 'revaa', role: 'Flirting DM' },
+      { name: 'Sreelakshmi', role: 'Art Class Crush' },
+      { name: 'Sreelu', role: 'Cover-Up Witness' },
+      { name: 'Vaiga', role: 'Playboy Roast' },
+      { name: 'Adarsh', role: 'Gaslight Victim' },
+      { name: 'Krish', role: 'Best Friend / Frenemy' },
+      { name: 'Neeha', role: 'Rival / Snitch' }
+    ];
+
+    const DATING_EVENTS = [
+      {
+        id: 'arc-meenu-claim',
+        arc: 'Meenakshi',
+        date: 'Jan 28–30, 2026',
+        title: 'Claims Meenakshi as GF & Nesto Date',
+        summary: 'Rishikesh introduces Meenakshi as his girlfriend and tells Krish they went on a date to Nesto.',
+        chat: '✵ & krish',
+        badge: 'Claim',
+        color: 'violet',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Ithanu Ente GF... This is Meenakshi', en: 'This is my GF... This is Meenakshi.' },
+          { sender: 'krish', side: 'left', raw: 'u said u went on a date to nesto or smth', en: 'You said you went on a date to Nesto or something.' }
+        ]
+      },
+      {
+        id: 'arc-meenu-script',
+        arc: 'Meenakshi',
+        date: 'Feb 1–6, 2026',
+        title: 'Coaches Sreelu on the Scripted Alibi',
+        summary: 'When Krish doubts him, Rishikesh scripts a detailed backstory for Sreelu to tell Krish—and begs for Meenakshi’s photos.',
+        chat: 'Sreelu....',
+        badge: 'Cover-Up',
+        color: 'violet',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Ente oru friendinu doubt. Nanum meenakshiyum committed aano enu. Nee Sathyam parayanam full parayanda. Nan ninte veettikku vanapol aanu aval enne propose cheythathu ennu parayanam... Pinne nan meenakshiyum last Sunday nestoyil poyi ennu parayanam... Pls kolamakkale... Ente oru friend KRISH', en: 'My friend doubts if Meenakshi and I are committed. Tell him she proposed when I came to your house... and that Meenakshi and I went to Nesto last Sunday. Please don’t mess it up—my friend KRISH.' },
+          { sender: '✘', side: 'right', raw: 'Meenakshiyude Kurachu photos kittumo. Fastly. Friends chodhichirunu', en: 'Can I get some photos of Meenakshi? Fast, friends were asking.' }
+        ]
+      },
+      {
+        id: 'arc-meenu-lie2',
+        arc: 'Meenakshi',
+        date: 'Feb 18–20, 2026',
+        title: 'Damage-Control Lie #2',
+        summary: 'After Sreelu tells a classmate they aren’t committed, Rishikesh panics and invents a “prank” excuse, then insists to Shifin it’s real.',
+        chat: 'Sreelu.... & shifineey',
+        badge: 'Panic',
+        color: 'violet',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Ente friendsinu ippol ene vishvasamila... Nee para nee vicharichu ath ente fake account aanu enu athukond nee ene prank cheyan nokkiyatha', en: 'My friends don’t believe me now... Say you thought it was my fake account so you tried to prank me.' },
+          { sender: '✘', side: 'right', raw: 'Yesssssss, sathyam', en: 'Yes, it’s true (answering Shifin asking if he’s committed to Meenakshi).' }
+        ]
+      },
+      {
+        id: 'arc-meenu-niya',
+        arc: 'Meenakshi',
+        date: 'May 13–15, 2026',
+        title: 'The “Niya” Fake-Account Trap',
+        summary: 'Tells an account named “Niya” he is NOT committed for fun, panics that Meenakshi will kill him—then finds out Niya is Fizan’s fake account.',
+        chat: 'Abhiram & Sreelu....',
+        badge: 'Trap',
+        color: 'violet',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Oru entertainment aaayikotte vicharichu, Nan NO paranju... Meenu itharinjal 2 options undakum 1. Break Up 2. Enne kolum', en: 'Thought it’d be fun so I said NO [not committed]... If Meenu finds out: 1. Break up, 2. She’ll kill me.' },
+          { sender: '✘', side: 'right', raw: 'Niya, fake account aanu... Ath fizante fake account aanu', en: 'Niya is a fake account... it’s Fizan’s fake account.' }
+        ]
+      },
+      {
+        id: 'arc-flirting',
+        arc: 'Flirting',
+        date: 'Jul – Oct 2026',
+        title: 'Flirting with Other Girls (revaa, Revathi., Anniee)',
+        summary: 'While still tied to the Meenakshi story, Rishikesh shoots his shot in revaa’s DMs and chats warmly with Anniee and Revathi—even downplaying Meenakshi as “one-sided.”',
+        chat: 'revaa, Revathi., 𝓐𝓷𝓷𝓲𝓮𝓮',
+        badge: 'Flirting',
+        color: 'sky',
+        quotes: [
+          { sender: '✘ → revaa', side: 'right', raw: 'Cutieee piee single aanooo... Namukk sett Ayakam', en: 'Cutie pie, are you single? Let’s get together (Jul 2026).' },
+          { sender: '✘ → Revathi.', side: 'right', raw: 'Ath one side aayirunn, ikk interest onum undayirunilaa. Jst like a proposal', en: 'That [Meenakshi] was one-sided, I had no interest. Just like a proposal (Oct 18).' }
+        ]
+      },
+      {
+        id: 'arc-sreelakshmi',
+        arc: 'Sreelakshmi',
+        date: 'Aug 13 & Aug 24, 2026',
+        title: 'Confession, Single “👍” & 13-Minute Backpedal',
+        summary: 'Confesses to “art class girl” Sreelakshmi Girishkumar, gets hit with a single thumbs-up, backpedals 13 minutes later, and later dismisses it as “just lust.”',
+        chat: 'sreelakshmi.girishkumar & Nafi',
+        badge: 'Rejected',
+        color: 'fuchsia',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'I miss uuu 😭✨. Ikk anne kaanan thonnann... Ikk Anne ishtaayondd', en: 'I miss you. I feel like seeing you... because I like you.' },
+          { sender: 'Sreelakshmi', side: 'left', raw: '👍', en: 'Thumbs up (only reply).' },
+          { sender: '✘', side: 'right', raw: 'I’m srryyy. Nan veruthe paranjathaaa 😜. We are still frnd right?', en: 'I’m sorry, I just said it for fun. We’re still friends right?' },
+          { sender: '✘', side: 'right', raw: 'Ath verum lust aanenn paranjilee', en: 'Didn’t I say that was just lust? (Aug 24).' }
+        ]
+      },
+      {
+        id: 'arc-dhana-start',
+        arc: 'Dhana',
+        date: 'Aug 23 – Oct 7, 2026',
+        title: 'Gets Committed to Dhana & Class PDA Brags',
+        summary: 'Ten days after Sreelakshmi, Rishikesh says yes to classmate Dhana and brags about holding hands, kissing Krish to make her jealous, 10 face kisses, and sleeping on her lap.',
+        chat: 'محمر نافع & hehehehehee',
+        badge: 'Committed',
+        color: 'rose',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Aval kure kaalamayi nte purake nadaknn, nan inale yes paranjjj 😝', en: 'She’s been chasing me for a long time, I said yes yesterday.' },
+          { sender: '✘', side: 'right', raw: 'Nan inale dhanaye jealous aakan vendi krishinn oru kiss koduth', en: 'Yesterday I kissed Krish to make Dhana jealous (Sep 15).' },
+          { sender: '✘', side: 'right', raw: 'I gave her like 10 kisses on the face 🤭🫣 And she also gave me back', en: 'Exact English quote (Oct 4); also claimed he slept on her lap Oct 7.' }
+        ]
+      },
+      {
+        id: 'arc-dhana-playboy',
+        arc: 'Dhana',
+        date: 'Sep 9, 2026',
+        title: 'Cousin Vaiga’s “PLAYBOY” Callout',
+        summary: 'Vaiga openly roasts Rishikesh as a time-passing playboy while he insists he’s 100% loyal.',
+        chat: 'ᴠᴀɪɢᴀ',
+        badge: 'Callout',
+        color: 'rose',
+        quotes: [
+          { sender: 'ᴠᴀɪɢᴀ', side: 'left', raw: 'PLAYBOY 🤓🫵🏻... Njn ninte pole time pass alla I\'m loyal 🤓... Onnonora playboy thanne', en: 'Playboy! I’m not a time-passer like you, I’m loyal... A total playboy indeed.' },
+          { sender: '✘', side: 'right', raw: 'Im 100% loyal... True love 🫶', en: 'I’m 100% loyal... True love.' }
+        ]
+      },
+      {
+        id: 'arc-dhana-rumors',
+        arc: 'Dhana',
+        date: 'Sep 21–27, 2026',
+        title: '“Time-Pass” & Aman Krish Rumors',
+        summary: 'Friends warn Rishikesh that Dhana is only using him for time-pass and has another crush; days later, Riya claims Dhana said she’s committed to Aman Krish.',
+        chat: 'hehehehehee & 𝖱𝗂𝗒𝖺𝖺𝖺𝖺𝖺',
+        badge: 'Red Flag',
+        color: 'rose',
+        quotes: [
+          { sender: 'Group Chat', side: 'left', raw: 'Dhana is not serious dhana just for time passs. Dhana said to azra azra to jaza jaza to aishu... She also has a different crush', en: 'Warning passed through the girls’ friend chain.' },
+          { sender: '𝖱𝗂𝗒𝖺𝖺𝖺𝖺𝖺', side: 'left', raw: 'Aval paranj, she cmtd with aman krish... Aval serious aanenna parayan 🤭🤭', en: 'She said she’s committed with Aman Krish... and claims she’s serious.' }
+        ]
+      },
+      {
+        id: 'arc-dhana-caught',
+        arc: 'Dhana',
+        date: 'Oct 16, 2026',
+        title: 'Dhana Caught at Home by Her Brother',
+        summary: 'Someone tips off Dhana’s older brother, who finds her bracelet and love letter.',
+        chat: 'hehehehehee😁🤭🤭',
+        badge: 'Caught',
+        color: 'rose',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Dhanade vtl pokkiii. Olde ikakka nalam scn aakkndd. Aaro avalde ikakayod ntho ottii. Avalde bracelet, love letter okke pokkiii', en: 'Dhana got caught at home. Her older brother is making a huge scene. Someone snitched to him. Her bracelet and love letter were found.' }
+        ]
+      },
+      {
+        id: 'arc-distant-frnd',
+        arc: 'Flirting',
+        date: 'Nov 22, 2026',
+        title: 'The Mystery “Distant Frnd” Follow',
+        summary: 'Krish asks who a random girl following him is; Rishikesh calls her a “Distant frnd” met at an event, insists she’s taken, and says she’s a “big fan of dhana.”',
+        chat: 'krish',
+        badge: 'Sus DM',
+        color: 'sky',
+        quotes: [
+          { sender: 'krish', side: 'left', raw: 'Ith ara', en: 'Who is this?' },
+          { sender: '✘', side: 'right', raw: 'Distant frnd... Edaa, I met her at an event, she interacted with me and became frnds... Btw, she is in a relationship... TBH, she is a big fan of dhana 🤭', en: 'Met her at an event and became friends... she’s in a relationship and a big fan of Dhana.' }
+        ]
+      },
+      {
+        id: 'arc-dhana-end',
+        arc: 'Dhana',
+        date: 'Dec 7–8, 2026',
+        title: 'Dhana Casually Ends It',
+        summary: 'Dhana casually tells Rishikesh she’s had enough. The next day he blames her cousin for instigating the breakup.',
+        chat: 'Abhiram',
+        badge: 'Breakup',
+        color: 'rose',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Njangal break up aayii 😁😭😭... Avalkk mathi aayethreee... she just said it so casually... She was not as much serious as I thought bro', en: 'We broke up... she says she’s had enough... she just said it so casually.' },
+          { sender: '✘', side: 'right', raw: 'Avalde czin olle nalam motor aakittund break up aavan', en: 'Her cousin really instigated her to break up (Dec 8).' }
+        ]
+      }
+    ];
+
+    const BEEF_CASES = [
+      {
+        id: 'beef-adarsh',
+        tag: 'Gaslighting',
+        date: 'Aug 24, 2026',
+        title: 'Adarsh Account Intrusion & 26-Min Lie',
+        hook: 'Rishikesh bragged to Nafi about reading Adarsh’s DMs at 19:37—then flatly denied it to Adarsh at 20:03 and offered to “hack/trace” the culprit.',
+        chats: 'محمر نافع & Adarsh',
+        quotes: [
+          { sender: '✘ → Nafi (19:37)', side: 'right', raw: 'Adarshinte insta nte kayyil und 🤣 Avante chat nan kand', en: 'I have Adarsh’s Insta, I saw his chats. (A kiss was also sent to Neeha from Adarsh’s account.)' },
+          { sender: 'Adarsh (20:03)', side: 'left', raw: 'The only person who know my password is yoy', en: 'Confronts Rishikesh 26 minutes later.' },
+          { sender: '✘ → Adarsh', side: 'right', raw: 'Nte kayyil ante acc ilq... Never', en: 'I don’t have your account... Never. (Then offers to “trace” the intruder.)' }
+        ]
+      },
+      {
+        id: 'beef-chat-leak',
+        tag: 'Chat Leak',
+        date: 'Dec 10–11, 2026',
+        title: 'Private Chats Leaked After Password Loan',
+        hook: 'Rishikesh lent Krish his Instagram password for 24 hours—and blew up after his private friend chats got leaked.',
+        chats: 'krish',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Oralde privacy keri indakalle... Edaaa, Ayn iyy nthina nte frndsinte koode ulla chat open aayi leak chyunath', en: 'Don’t invade someone’s privacy... Bro, why are you openly leaking my chats with my friends?' }
+        ]
+      },
+      {
+        id: 'beef-page-war',
+        tag: 'Power Struggle',
+        date: 'Aug 25–27, 2026',
+        title: 'ZARZIYANZ vs. Girls’ nizhal core Page',
+        hook: 'Rishikesh pushed the girls to delete their page to merge into ZARZIYANZ and refused a collab unless Neeha apologized.',
+        chats: 'ءيزهـا ءلي & ..ندوة فاطمة',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Okk, but nizhal core dlt chyendi varumttaaa... Aa neeha okke feminist aaan', en: 'Okay, but you’ll have to delete nizhal core... That Neeha is a feminist.' },
+          { sender: '✘', side: 'right', raw: 'Neeha soryy parayanam (bakki ullavar paranjatha)... Oll paranjal mathrame idu 😤', en: 'Neeha must say sorry (the others said so)... I’ll only post if she apologizes.' }
+        ]
+      },
+      {
+        id: 'beef-snitch-chain',
+        tag: 'Snitching',
+        date: 'Feb 28 & Mar 5, 2026',
+        title: 'Dad Insult Leak & Snitching on Krish',
+        hook: 'Neeha forwarded Rishikesh’s insult about Shifin’s dad to Shifin; five days later Rishikesh ratted out Krish to Shifin while begging for secrecy.',
+        chats: '🕊️ & shifineey',
+        quotes: [
+          { sender: '🕊️ (Anuu)', side: 'left', raw: 'Edaa blnii shifinte vapak vilich groupil. Neeha anth edth shifin aych koduth', en: 'Bro, you insulted Shifin’s dad in the group. Neeha took that and sent it to Shifin.' },
+          { sender: '✘ → Shifin', side: 'right', raw: 'Eda Krish aanu msg cheythathu. Urappa... Eda pakshe nan Ithu paranju ennu arude eduthum parayaruthu PLS', en: 'Bro, Krish sent the message. For sure... Please don’t tell anyone I told you.' }
+        ]
+      },
+      {
+        id: 'beef-alhan',
+        tag: 'Threats',
+        date: 'Aug 11 & Sep 8, 2026',
+        title: 'Alhan Threats & Intimidating Ishal',
+        hook: 'Alhan threatened Rishikesh and his girlfriend over rumors; separately, Rishikesh warned Ishal off Dhana, leaving Ishal terrified.',
+        chats: 'Alhan & محمد إيشال',
+        quotes: [
+          { sender: 'Alhan', side: 'left', raw: 'Annem ante penninem panni vidmm', en: 'I’ll mess up both you and your girl (Aug 11).' },
+          { sender: 'Ishal', side: 'left', raw: 'Nee montha Eppozha adich paratha enn enik ariyilla... Njan avale cheythu', en: 'I don’t know when you’ll smash my face in... I blocked/removed her (Sep 8).' }
+        ]
+      },
+      {
+        id: 'beef-evidence',
+        tag: 'Evidence Scrub',
+        date: 'Sep 20 & Oct 7, 2026',
+        title: 'Panic Group Deletion & Teacher Poll',
+        hook: 'Anurag urged Rishikesh to scrub a group message before school, and Krish ran a “y teachers hate rishi” poll.',
+        chats: '🕊️ & hehehehehee',
+        quotes: [
+          { sender: '🕊️ (Anuu)', side: 'left', raw: 'Venga chytho nan scholina prnj thera Chelpo seen avum Iy aycha msg groupil', en: 'Delete it fast, I’ll tell you at school, the message you sent in the group might become an issue.' },
+          { sender: 'Poll (Oct 7)', side: 'left', raw: 'y teachers hate rishi → swantham kai irip', en: 'Poll blaming Rishikesh’s own behavior.' }
+        ]
+      }
+    ];
+
+    const SUS_FILES = [
+      {
+        id: 'sus-passwords',
+        icon: 'key-round',
+        accent: 'rose',
+        badge: 'Security Chaos',
+        title: 'Rishikesh’s Passwords Passed Around Everywhere',
+        date: 'Mar – Dec 2026 • 7+ Threads',
+        summary: 'Rishikesh repeatedly handed out his own Instagram, Snapchat, Free Fire, and ZARZIYANZ passwords—triggering multi-device logins, cousin abuse, and private chat leaks.',
+        stats: [
+          { label: 'ZARZIYANZ shared page logins', value: '15 devices', pct: 100 },
+          { label: 'Rishikesh’s own Insta logins (Oct 17)', value: '5 devices', pct: 45 },
+          { label: 'Unauthorized logins (Adarsh Insta + Fizan Hello CB)', value: '2 confirmed', pct: 30 }
+        ],
+        quotes: [
+          { sender: '✘ → Fizan', side: 'right', raw: 'Nan ninte accountil login cheythu nokki', en: 'I tried logging into your [Hello CB school portal] account (Apr 20).' },
+          { sender: 'Cousin on ✘’s acc', side: 'left', raw: 'Nan Onte czin aann. Ikk rishikesh hack chyaan padipich thann', en: 'I’m his cousin. Rishikesh taught me how to hack (Oct 29).' }
+        ]
+      },
+      {
+        id: 'sus-fakes',
+        icon: 'venetian-mask',
+        accent: 'violet',
+        badge: 'Burner Network',
+        title: 'Rishikesh’s Fake & Troll Accounts',
+        date: 'Apr – Sep 2026 • Multiple Chats',
+        summary: 'Ran and shared multiple burner accounts—including a fake girl account (Riya), practicing fake female voices, and launching a troll page for deleted reels.',
+        pills: [
+          'Snoozycatt (Confirmed fake)',
+          'Riya / rawr.riyaa (Shared fake girl)',
+          'Rasa.vada (Troll page w/ Anuu)',
+          'Fake girl voice practice (Aug 15)'
+        ],
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'Fake voice practice chyaano', en: 'Want to practice fake voices? (Aug 15).' },
+          { sender: '✘', side: 'right', raw: 'Kurach realistic ayikotte vicharichhhh 😅', en: 'Thought I’d make [snoozycatt] a bit realistic (Jul 31).' }
+        ]
+      },
+      {
+        id: 'sus-driving',
+        icon: 'bike',
+        accent: 'amber',
+        badge: 'Underage Driving',
+        title: 'Class 8 Motorcycle Riding on Public Roads',
+        date: 'Sep 15, 2026 • Chat: Abdul Hasib',
+        summary: 'At ~14 years old (Class 8), Rishikesh admits riding his cousin’s RX100 and uncle’s Royal Enfield Hunter on public roads in Ponnani.',
+        quotes: [
+          { sender: '✘', side: 'right', raw: 'idakk czintee RX100 edukkarund. And rarely mamamte hunter Kittum... Ponnaniyil thanne... Karma road okke', en: 'Sometimes I take my cousin’s RX100, and rarely my uncle’s Hunter... right in Ponnani, on Karma Road and all.' },
+          { sender: 'Abdul Hasib', side: 'left', raw: '8ilalle ijj', en: 'Aren’t you in 8th grade?' }
+        ]
+      },
+      {
+        id: 'sus-staged',
+        icon: 'camera-off',
+        accent: 'sky',
+        badge: 'Staged Clout',
+        title: 'Asking Friends to Stage a Photo “Leak”',
+        date: 'Aug 2, 2026 • Chat: krish',
+        summary: 'Explicitly asked Krish to stage a fake leak of his own photo and take the blame for it.',
+        quotes: [
+          { sender: '✘ → krish', side: 'right', raw: 'Leak my photo... Nee🫵 leak akiyath ann nn Paranjitt', en: 'Leak my photo... saying you’re the one who leaked it.' }
+        ]
+      }
+    ];
+
+    const CHAT_RECEIPTS = [
+      {
+        id: 'chat-sreelu',
+        name: 'Sreelu....',
+        tags: ['Dating', 'Sus'],
+        preview: 'Word-for-word coaching for the Meenakshi Nesto date story & prank cover-up.',
+        items: [
+          { date: 'Feb 1–2', title: 'Scripting the Meenakshi Alibi', raw: 'Nan ninte veettikku vanapol aanu aval enne propose cheythathu ennu parayanam... Pinne nan meenakshiyum last Sunday nestoyil poyi ennu parayanam... Pls kolamakkale', en: 'Say she proposed when I came to your house... and that we went to Nesto last Sunday. Please don’t mess it up.' },
+          { date: 'Feb 18', title: 'Second Cover-Up Lie', raw: 'Nee para nee vicharichu ath ente fake account aanu enu athukond nee ene prank cheyan nokkiyatha', en: 'Say you thought it was my fake account so you tried to prank me.' },
+          { date: 'May 14–15', title: 'Secret Gmail Insta', raw: 'Gmail upayogich thudangan para. Avalude achante number thudangunathu risk aanu', en: 'Tell her to open it with Gmail. Using her dad’s phone number is risky.' }
+        ]
+      },
+      {
+        id: 'chat-abhiram',
+        name: 'Abhiram',
+        tags: ['Dating', 'Sus'],
+        preview: 'Niya fake-account panic, Dhana breakup, password sharing & cousin account abuse.',
+        items: [
+          { date: 'May 13–14', title: 'Niya Proposal Panic', raw: 'Meenu itharinjal 2 options undakum 1. Break Up 2. Enne kolum... Ath fizante fake account aanu', en: 'If Meenu finds out: 1. Break up, 2. She’ll kill me... It’s Fizan’s fake account.' },
+          { date: 'Oct 29', title: 'Cousin Account Takeover', raw: 'Nan Onte czin aann. Ikk rishikesh hack chyaan padipich thann', en: 'I’m his cousin. Rishikesh taught me how to hack.' },
+          { date: 'Dec 7–8', title: 'Dhana Breakup', raw: 'Njangal break up aayii 😁😭😭... Avalkk mathi aayethreee... Avalde czin olle nalam motor aakittund', en: 'We broke up... she says she’s had enough... Her cousin really instigated her.' }
+        ]
+      },
+      {
+        id: 'chat-krish',
+        name: 'krish',
+        tags: ['Dating', 'Beef', 'Sus'],
+        preview: 'Staged photo leak, fake girl voice practice, “Distant frnd” DM & Dec 10 chat leak blowup.',
+        items: [
+          { date: 'Aug 2', title: 'Staged Photo Leak', raw: 'Leak my photo... Nee🫵 leak akiyath ann nn Paranjitt', en: 'Leak my photo... saying you’re the one who leaked it.' },
+          { date: 'Aug 15', title: 'Fake Girl Voice Practice', raw: 'Fake voice practice chyaano', en: 'Want to practice fake voices?' },
+          { date: 'Nov 22', title: '“Distant Frnd” Explanation', raw: 'Distant frnd... I met her at an event, she interacted with me and became frnds... TBH, she is a big fan of dhana 🤭', en: 'Explaining a girl who followed Krish after meeting Rishikesh at an event.' },
+          { date: 'Dec 10–11', title: 'Private Chat Leak Blowup', raw: 'Oralde privacy keri indakalle... Edaaa, Ayn iyy nthina nte frndsinte koode ulla chat open aayi leak chyunath', en: 'Don’t invade someone’s privacy... Why are you openly leaking my chats with my friends?' }
+        ]
+      },
+      {
+        id: 'chat-revaa',
+        name: 'revaa & Revathi.',
+        tags: ['Dating'],
+        preview: 'Flirting in revaa’s DMs & rewriting the Meenakshi arc as “one-sided” to Revathi.',
+        items: [
+          { date: 'Jul 2026', title: 'Flirting with revaa', raw: 'Cutieee piee single aanooo... Namukk sett Ayakam', en: 'Cutie pie, are you single? Let’s get together.' },
+          { date: 'Oct 18', title: 'Downplaying Meenakshi to Revathi.', raw: 'Ath one side aayirunn, ikk interest onum undayirunilaa. Jst like a proposal', en: 'That was one-sided, I had no interest. Just like a proposal.' }
+        ]
+      },
+      {
+        id: 'chat-sreelakshmi',
+        name: 'sreelakshmi.girishkumar',
+        tags: ['Dating'],
+        preview: 'The confession, single thumbs-up reply, and 13-minute backpedal.',
+        items: [
+          { date: 'Aug 13', title: 'Confession & Instant Backpedal', raw: 'I miss uuu 😭✨. Ikk anne kaanan thonnann... Ikk Anne ishtaayondd → 👍 → I’m srryyy. Nan veruthe paranjathaaa 😜', en: 'I miss you, I like you → 👍 → Sorry, I just said it for fun.' }
+        ]
+      },
+      {
+        id: 'chat-vaiga',
+        name: 'ᴠᴀɪɢᴀ (Cousin)',
+        tags: ['Dating'],
+        preview: 'Roasts Rishikesh straight to his face as a “PLAYBOY.”',
+        items: [
+          { date: 'Sep 9', title: 'Playboy Callout', raw: 'PLAYBOY 🤓🫵🏻... Njn ninte pole time pass alla I\'m loyal 🤓... Onnonora playboy thanne', en: 'I’m not a time-passer like you, I’m loyal... A total playboy indeed.' }
+        ]
+      },
+      {
+        id: 'chat-nafi',
+        name: 'محمر نافع (Nafi)',
+        tags: ['Dating', 'Beef', 'Sus'],
+        preview: 'Dhana announcement, Sreelakshmi “lust” comment, Adarsh Insta admission & Snapchat password share.',
+        items: [
+          { date: 'Aug 23–24', title: 'Dhana & Sreelakshmi', raw: 'Aval kure kaalamayi nte purake nadaknn, nan inale yes paranjjj 😝... Ath verum lust aanenn paranjilee', en: 'She’s been chasing me for ages, I said yes yesterday... Didn’t I say [Sreelakshmi] was just lust?' },
+          { date: 'Aug 24', title: 'Inside Adarsh’s Insta', raw: 'Adarshinte insta nte kayyil und 🤣 Avante chat nan kand... Niii niihakk kiss aychodtha', en: 'I have Adarsh’s Insta, I saw his chats... Did you send Neeha a kiss from his account?' }
+        ]
+      },
+      {
+        id: 'chat-adarsh',
+        name: 'Adarsh',
+        tags: ['Beef', 'Dating'],
+        preview: 'Direct confrontation over his hacked Insta & removing Dhana’s ex Adhidev.',
+        items: [
+          { date: 'Aug 24', title: 'Denial & Gaslighting', raw: 'The only person who know my password is yoy → Nte kayyil ante acc ilq... Never', en: 'Adarsh confronts him; Rishikesh flatly denies having his account.' },
+          { date: 'Sep 9', title: 'Cutting Off Adhidev', raw: 'adhidevine listinn purath aakii', en: 'Kicked Adhidev [Dhana’s ex/proposer] off the list.' }
+        ]
+      },
+      {
+        id: 'chat-hehe',
+        name: 'hehehehehee😁🤭🤭 (Group)',
+        tags: ['Dating', 'Beef'],
+        preview: 'Kissing Krish for jealousy, Dhana time-pass rumors, Dhana caught at home & teacher poll.',
+        items: [
+          { date: 'Sep 15', title: 'Jealousy Stunt', raw: 'Nan inale dhanaye jealous aakan vendi krishinn oru kiss koduth', en: 'Yesterday I kissed Krish to make Dhana jealous.' },
+          { date: 'Sep 21–22', title: 'Time-Pass Warning', raw: 'Dhana is not serious dhana just for time passs... Samreen inn azrante thollenn kett Rishikesh ine kaliyakknath', en: 'Dhana isn’t serious, just time-pass... Samreen heard Azra’s side making fun of Rishikesh.' },
+          { date: 'Oct 16', title: 'Dhana Caught at Home', raw: 'Dhanade vtl pokkiii. Olde ikakka nalam scn aakkndd... Avalde bracelet, love letter okke pokkiii', en: 'Dhana got caught at home. Her older brother is furious... found her bracelet and love letter.' }
+        ]
+      },
+      {
+        id: 'chat-anuu',
+        name: '🕊️ (Anuu / Anurag)',
+        tags: ['Beef', 'Sus'],
+        preview: 'Neeha snitching to Shifin, launching troll page Rasa.vada & urgent group-msg deletion.',
+        items: [
+          { date: 'Feb 28', title: 'Neeha Forwards Dad Insult', raw: 'Edaa blnii shifinte vapak vilich groupil. Neeha anth edth shifin aych koduth', en: 'You insulted Shifin’s dad in the group. Neeha forwarded it to Shifin.' },
+          { date: 'Apr 23–24', title: 'Rasa.vada Troll Page', raw: 'Nneee oru trooll page thadang... Ennit zrz inthe reel dlt akki Troll pageil iddd', en: 'Start a troll page... delete the ZRZ reel and post it on the troll page.' },
+          { date: 'Sep 20', title: 'Urgent Deletion Warning', raw: 'Venga chytho nan scholina prnj thera Chelpo seen avum Iy aycha msg groupil', en: 'Delete your group message fast, I’ll explain at school—it might become a big issue.' }
+        ]
+      },
+      {
+        id: 'chat-shifin',
+        name: 'shifineey & محمد شيفين (Shifin)',
+        tags: ['Beef', 'Dating'],
+        preview: 'Rishikesh snitching on Krish & insisting Meenakshi/Dhana are real.',
+        items: [
+          { date: 'Feb 20', title: 'Defending Meenakshi Story', raw: 'Yesssssss, sathyam', en: 'Insists he is really committed to Meenakshi.' },
+          { date: 'Mar 5', title: 'Snitching on Krish', raw: 'Eda Krish aanu msg cheythathu. Urappa... Eda pakshe nan Ithu paranju ennu arude eduthum parayaruthu PLS', en: 'Krish sent the message for sure... Please don’t tell anyone I told you.' }
+        ]
+      },
+      {
+        id: 'chat-riya',
+        name: '𝖱𝗂𝗒𝖺𝖺𝖺𝖺𝖺 (rawr.riyaa)',
+        tags: ['Dating', 'Sus'],
+        preview: 'Claims Dhana said she’s committed to Aman Krish; exposes shared account use.',
+        items: [
+          { date: 'Sep 27', title: 'Aman Krish Claim', raw: 'Aval paranj, she cmtd with aman krish → Nee nthina avalk msg ayache? Nan athinalalo acc thanne', en: 'She said she’s committed with Aman Krish → Why did you message her? I didn’t give you the account for that.' }
+        ]
+      },
+      {
+        id: 'chat-hasib',
+        name: 'Abdul Hasib',
+        tags: ['Sus'],
+        preview: 'Admits underage motorcycle riding (RX100 & Hunter) on Ponnani Karma Road.',
+        items: [
+          { date: 'Sep 15', title: 'Underage Road Riding', raw: 'idakk czintee RX100 edukkarund. And rarely mamamte hunter Kittum... Ponnaniyil thanne... Karma road okke', en: 'Sometimes I take my cousin’s RX100 and uncle’s Hunter on Karma Road in Ponnani.' }
+        ]
+      },
+      {
+        id: 'chat-aizaha',
+        name: 'ءيزهـا ءلي & ..ندوة فاطمة',
+        tags: ['Beef'],
+        preview: 'Batch page turf war demanding nizhal core deletion & an apology from Neeha.',
+        items: [
+          { date: 'Aug 25–27', title: 'Turf War & Apology Demand', raw: 'nizhal core dlt chyendi varumttaaa... Aa neeha okke feminist aaan... Oll paranjal mathrame idu 😤', en: 'You’ll have to delete nizhal core... Neeha is a feminist... I’ll only post if she says sorry.' }
+        ]
+      },
+      {
+        id: 'chat-fizan-ishal',
+        name: 'Fizan_jamal & محمد إيشال (Ishal)',
+        tags: ['Beef', 'Sus'],
+        preview: 'Unauthorized Hello CB portal login & intimidating Ishal over Dhana.',
+        items: [
+          { date: 'Apr 20', title: 'Hello CB Login (Fizan)', raw: 'Nan ninte accountil login cheythu nokki', en: 'I tried logging into your [Hello CB] account.' },
+          { date: 'Sep 8', title: 'Ishal’s Terrified Apology', raw: 'Nee montha Eppozha adich paratha enn enik ariyilla... Njan avale cheythu', en: 'I don’t know when you’ll smash my face in... I blocked/removed her.' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // APP STATE
+    // =========================================================================
+    const state = {
+      activeTab: 'brief',
+      showTranslations: true,
+      datingFilter: 'All',
+      beefFilter: 'All',
+      chatTagFilter: 'All',
+      searchQuery: '',
+      expandedDating: new Set(['arc-meenu-script', 'arc-flirting']),
+      expandedBeef: new Set(['beef-adarsh']),
+      expandedChats: new Set(['chat-sreelu']),
+      allChatsExpanded: false
+    };
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function esc(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderBubble(q) {
+      const isRight = q.side === 'right';
+      return `
+        <div class="flex flex-col ${isRight ? 'items-end' : 'items-start'}">
+          <span class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mb-1 px-1">${esc(q.sender)}</span>
+          <div class="max-w-[94%] sm:max-w-[85%] px-3.5 py-2.5 text-[13.5px] sm:text-xs leading-relaxed ${
+            isRight
+              ? 'dm-right shadow-sm shadow-violet-600/15'
+              : 'dm-left bg-slate-100 dark:bg-surface-800 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-white/5'
+          }">
+            <div>“${esc(q.raw)}”</div>
+            ${state.showTranslations && q.en ? `
+              <div class="mt-1.5 pt-1.5 border-t ${isRight ? 'border-white/20 text-violet-100' : 'border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400'} text-xs sm:text-[11px] italic">
+                EN: ${esc(q.en)}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // RENDERERS
+    // =========================================================================
+    function renderNavs() {
+      const desktopNav = document.getElementById('desktopNav');
+      desktopNav.innerHTML = TABS.map(t => {
+        const active = state.activeTab === t.id && !state.searchQuery;
+        return `
+          <button data-tab="${t.id}" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
+            active
+              ? 'bg-violet-600 text-white shadow-md shadow-violet-600/20'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
+          }">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="${t.icon}" class="w-4 h-4 ${active ? 'text-white' : t.color}"></i>
+              <span>${t.fullLabel}</span>
+            </span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-slate-400'}">${t.count}</span>
+          </button>
+        `;
+      }).join('');
+
+      const mobileNav = document.getElementById('mobileBottomNav');
+      mobileNav.innerHTML = TABS.map(t => {
+        const active = state.activeTab === t.id && !state.searchQuery;
+        return `
+          <button data-tab="${t.id}" class="nav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition active:scale-95 ${
+            active ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500 dark:text-slate-400'
+          }">
+            <div class="w-11 h-7 rounded-full flex items-center justify-center transition ${active ? 'bg-violet-500/15' : ''}">
+              <i data-lucide="${t.icon}" class="w-[18px] h-[18px]"></i>
+            </div>
+            <span class="text-[10px] font-bold tracking-tight">${t.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      const activeTabObj = TABS.find(t => t.id === state.activeTab);
+      document.getElementById('mobileTabLabel').textContent = state.searchQuery
+        ? `Search: “${state.searchQuery}”`
+        : (activeTabObj ? activeTabObj.fullLabel : 'Executive Brief');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.searchQuery = '';
+          syncSearchInputs();
+          switchTab(btn.dataset.tab);
+        });
+      });
+    }
+
+    function renderCast() {
+      const el = document.getElementById('castChips');
+      el.innerHTML = CAST.map(c => `
+        <button data-cast="${esc(c.name)}" class="cast-chip shrink-0 min-h-[38px] group flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-surface-850 hover:bg-violet-600 hover:text-white border border-slate-200/80 dark:border-white/5 text-xs font-semibold transition active:scale-95">
+          <span>${esc(c.name)}</span>
+          <span class="text-[10px] font-normal text-slate-400 group-hover:text-violet-100">• ${esc(c.role)}</span>
+        </button>
+      `).join('');
+
+      el.querySelectorAll('.cast-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.searchQuery = btn.dataset.cast;
+          syncSearchInputs();
+          renderAll();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+    }
+
+    function renderDating() {
+      const arcs = ['All', 'Meenakshi', 'Flirting', 'Sreelakshmi', 'Dhana'];
+      const filterEl = document.getElementById('datingFilters');
+      filterEl.innerHTML = arcs.map(a => {
+        const active = state.datingFilter === a;
+        return `
+          <button data-arc="${a}" class="arc-filter-btn shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition active:scale-95 ${
+            active
+              ? 'bg-rose-500 text-white shadow-sm shadow-rose-500/25'
+              : 'bg-white dark:bg-surface-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-rose-500/40'
+          }">${a}</button>
+        `;
+      }).join('');
+
+      filterEl.querySelectorAll('.arc-filter-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.datingFilter = b.dataset.arc;
+          renderDating();
+          lucide.createIcons();
+        });
+      });
+
+      const list = state.datingFilter === 'All'
+        ? DATING_EVENTS
+        : DATING_EVENTS.filter(e => e.arc === state.datingFilter);
+
+      const dotColors = {
+        violet: 'bg-violet-500 ring-violet-500/25',
+        fuchsia: 'bg-fuchsia-500 ring-fuchsia-500/25',
+        rose: 'bg-rose-500 ring-rose-500/25',
+        sky: 'bg-sky-500 ring-sky-500/25'
+      };
+      const badgeColors = {
+        violet: 'bg-violet-500/15 text-violet-600 dark:text-violet-300',
+        fuchsia: 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300',
+        rose: 'bg-rose-500/15 text-rose-600 dark:text-rose-300',
+        sky: 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
+      };
+
+      const container = document.getElementById('datingTimeline');
+      container.innerHTML = list.map(ev => {
+        const isOpen = state.expandedDating.has(ev.id);
+        return `
+          <article id="${ev.id}" class="relative">
+            <span class="absolute -left-[1.37rem] sm:-left-[1.87rem] top-5 w-3 h-3 rounded-full ring-4 ${dotColors[ev.color] || dotColors.rose}"></span>
+            <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm">
+              <button data-toggle-dating="${ev.id}" class="w-full text-left p-4 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">${esc(ev.date)}</span>
+                    <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${badgeColors[ev.color]}">${esc(ev.badge)}</span>
+                    <span class="text-[11px] text-slate-400">• ${esc(ev.chat)}</span>
+                  </div>
+                  <h3 class="font-bold text-[15px] sm:text-base mt-1.5 leading-snug">${esc(ev.title)}</h3>
+                  <p class="text-[13px] sm:text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">${esc(ev.summary)}</p>
+                </div>
+                <div class="shrink-0 w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500 mt-0.5">
+                  <i data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}"></i>
+                </div>
+              </button>
+              <div class="accordion-content ${isOpen ? 'open' : ''}">
+                <div class="accordion-inner">
+                  <div class="px-3.5 sm:px-4 pb-4 pt-2.5 border-t border-slate-100 dark:border-white/5 bg-slate-50/70 dark:bg-surface-950/50 space-y-2.5">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Verified DM Receipts</div>
+                    ${ev.quotes.map(renderBubble).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-toggle-dating]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.toggleDating;
+          if (state.expandedDating.has(id)) state.expandedDating.delete(id);
+          else state.expandedDating.add(id);
+          renderDating();
+          lucide.createIcons();
+        });
+      });
+    }
+
+    function renderBeef() {
+      const tags = ['All', 'Gaslighting', 'Chat Leak', 'Power Struggle', 'Snitching', 'Threats', 'Evidence Scrub'];
+      const filterEl = document.getElementById('beefFilters');
+      filterEl.innerHTML = tags.map(t => {
+        const active = state.beefFilter === t;
+        return `
+          <button data-beef-tag="${t}" class="beef-filter-btn shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition active:scale-95 ${
+            active
+              ? 'bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/25'
+              : 'bg-white dark:bg-surface-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-amber-500/40'
+          }">${t}</button>
+        `;
+      }).join('');
+
+      filterEl.querySelectorAll('.beef-filter-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.beefFilter = b.dataset.beefTag;
+          renderBeef();
+          lucide.createIcons();
+        });
+      });
+
+      const list = state.beefFilter === 'All'
+        ? BEEF_CASES
+        : BEEF_CASES.filter(c => c.tag === state.beefFilter);
+
+      const container = document.getElementById('beefList');
+      container.innerHTML = list.map(c => {
+        const isOpen = state.expandedBeef.has(c.id);
+        return `
+          <article id="${c.id}" class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm flex flex-col">
+            <button data-toggle-beef="${c.id}" class="w-full text-left p-4 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">${esc(c.tag)}</span>
+                <span class="text-[11px] text-slate-400">${esc(c.date)}</span>
+              </div>
+              <h3 class="font-bold text-[15px] sm:text-base mt-2.5 leading-snug">${esc(c.title)}</h3>
+              <p class="text-[13px] sm:text-xs text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">${esc(c.hook)}</p>
+              <div class="mt-3 flex items-center justify-between text-xs sm:text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                <span class="text-slate-400 font-normal truncate pr-2">Source: ${esc(c.chats)}</span>
+                <span class="inline-flex items-center gap-1 shrink-0">
+                  ${isOpen ? 'Hide Receipt' : 'Open Receipt'}
+                  <i data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>
+                </span>
+              </div>
+            </button>
+            <div class="accordion-content ${isOpen ? 'open' : ''}">
+              <div class="accordion-inner">
+                <div class="px-3.5 sm:px-4 pb-4 pt-3 border-t border-slate-100 dark:border-white/5 bg-slate-50/70 dark:bg-surface-950/50 space-y-2.5">
+                  ${c.quotes.map(renderBubble).join('')}
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-toggle-beef]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.toggleBeef;
+          if (state.expandedBeef.has(id)) state.expandedBeef.delete(id);
+          else state.expandedBeef.add(id);
+          renderBeef();
+          lucide.createIcons();
+        });
+      });
+    }
+
+    function renderSus() {
+      const accentMap = {
+        amber: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/20',
+        violet: 'bg-violet-500/15 text-violet-600 dark:text-violet-400 border-violet-500/20',
+        rose: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/20',
+        sky: 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/20'
+      };
+
+      const container = document.getElementById('susGrid');
+      container.innerHTML = SUS_FILES.map((s, idx) => `
+        <article id="${s.id}" class="${idx === 0 ? 'md:col-span-2' : ''} rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 p-4 sm:p-5 shadow-sm space-y-3.5">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${accentMap[s.accent]}">
+              <i data-lucide="${s.icon}" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${accentMap[s.accent]}">${esc(s.badge)}</span>
+              <div class="text-[11px] text-slate-400 mt-0.5">${esc(s.date)}</div>
+            </div>
+          </div>
+          <div>
+            <h3 class="font-bold text-[15px] sm:text-base leading-snug">${esc(s.title)}</h3>
+            <p class="text-[13px] sm:text-xs text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">${esc(s.summary)}</p>
+          </div>
+          ${s.pills ? `
+            <div class="flex flex-wrap gap-1.5">
+              ${s.pills.map(p => `<span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-surface-850 border border-slate-200/80 dark:border-white/5 text-xs sm:text-[11px] font-medium">${esc(p)}</span>`).join('')}
+            </div>
+          ` : ''}
+          ${s.stats ? `
+            <div class="space-y-2.5 pt-1">
+              ${s.stats.map(st => `
+                <div>
+                  <div class="flex justify-between text-xs mb-1 gap-2">
+                    <span class="text-slate-600 dark:text-slate-300 font-medium">${esc(st.label)}</span>
+                    <span class="font-bold text-rose-500 shrink-0">${esc(st.value)}</span>
+                  </div>
+                  <div class="h-1.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                    <div class="h-full rounded-full bg-gradient-to-r from-rose-500 to-amber-500" style="width:${st.pct}%"></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+          <div class="pt-2 space-y-2.5 border-t border-slate-100 dark:border-white/5">
+            ${s.quotes.map(renderBubble).join('')}
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function renderChats() {
+      const tags = ['All', 'Dating', 'Beef', 'Sus'];
+      const filterEl = document.getElementById('chatTagFilters');
+      filterEl.innerHTML = tags.map(t => {
+        const active = state.chatTagFilter === t;
+        return `
+          <button data-chat-tag="${t}" class="chat-tag-btn shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition active:scale-95 ${
+            active
+              ? 'bg-violet-600 text-white shadow-sm shadow-violet-600/25'
+              : 'bg-white dark:bg-surface-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-violet-500/40'
+          }">${t}</button>
+        `;
+      }).join('');
+
+      filterEl.querySelectorAll('.chat-tag-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.chatTagFilter = b.dataset.chatTag;
+          renderChats();
+          lucide.createIcons();
+        });
+      });
+
+      const list = state.chatTagFilter === 'All'
+        ? CHAT_RECEIPTS
+        : CHAT_RECEIPTS.filter(c => c.tags.includes(state.chatTagFilter));
+
+      const tagColors = {
+        Dating: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+        Beef: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+        Sus: 'bg-red-500/15 text-red-600 dark:text-red-400'
+      };
+
+      const container = document.getElementById('chatsAccordion');
+      container.innerHTML = list.map(chat => {
+        const isOpen = state.expandedChats.has(chat.id);
+        return `
+          <article id="${chat.id}" class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm">
+            <button data-toggle-chat="${chat.id}" class="w-full text-left p-4 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <h3 class="font-bold text-[15px] sm:text-base truncate">${esc(chat.name)}</h3>
+                  ${chat.tags.map(t => `<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${tagColors[t]}">${t}</span>`).join('')}
+                </div>
+                <p class="text-[13px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">${esc(chat.preview)}</p>
+              </div>
+              <div class="shrink-0 flex items-center gap-2">
+                <span class="hidden sm:inline text-[11px] font-semibold text-slate-400">${chat.items.length} ${chat.items.length === 1 ? 'receipt' : 'receipts'}</span>
+                <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500">
+                  <i data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}"></i>
+                </div>
+              </div>
+            </button>
+            <div class="accordion-content ${isOpen ? 'open' : ''}">
+              <div class="accordion-inner">
+                <div class="px-3.5 sm:px-4 pb-4 pt-3 border-t border-slate-100 dark:border-white/5 bg-slate-50/70 dark:bg-surface-950/50 space-y-3">
+                  ${chat.items.map(it => `
+                    <div class="rounded-xl bg-white dark:bg-surface-900 border border-slate-200/80 dark:border-white/5 p-3.5 space-y-2">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold">${esc(it.title)}</span>
+                        <span class="text-[11px] font-medium text-slate-400 shrink-0">${esc(it.date)}</span>
+                      </div>
+                      <div class="text-[13.5px] sm:text-xs text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-surface-850 rounded-xl px-3 py-2.5 leading-relaxed">
+                        “${esc(it.raw)}”
+                      </div>
+                      ${state.showTranslations ? `
+                        <div class="text-xs sm:text-[11px] text-slate-500 dark:text-slate-400 italic pl-1">
+                          EN: ${esc(it.en)}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-toggle-chat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.toggleChat;
+          if (state.expandedChats.has(id)) state.expandedChats.delete(id);
+          else state.expandedChats.add(id);
+          renderChats();
+          lucide.createIcons();
+        });
+      });
+
+      document.getElementById('toggleAllChatsBtn').textContent = state.allChatsExpanded ? 'Collapse All' : 'Expand All';
+    }
+
+    function renderSearchResults() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const filterBar = document.getElementById('activeFilterBar');
+      const searchSec = document.getElementById('searchResultsSection');
+      const panels = document.querySelectorAll('.tab-panel');
+
+      if (!q) {
+        filterBar.classList.add('hidden');
+        searchSec.classList.add('hidden');
+        panels.forEach(p => p.classList.toggle('hidden', p.id !== `tab-${state.activeTab}`));
+        return;
+      }
+
+      filterBar.classList.remove('hidden');
+      document.getElementById('activeFilterText').textContent = `Showing receipts matching “${state.searchQuery.trim()}”`;
+      panels.forEach(p => p.classList.add('hidden'));
+      searchSec.classList.remove('hidden');
+
+      const hits = [];
+
+      DATING_EVENTS.forEach(ev => {
+        const hay = `${ev.arc} ${ev.title} ${ev.summary} ${ev.chat} ${ev.quotes.map(x => x.raw + ' ' + x.en).join(' ')}`.toLowerCase();
+        if (hay.includes(q)) hits.push({ section: 'Dating & Flirting', tab: 'dating', id: ev.id, title: ev.title, date: ev.date, summary: ev.summary, quote: ev.quotes[0] });
+      });
+
+      BEEF_CASES.forEach(c => {
+        const hay = `${c.tag} ${c.title} ${c.hook} ${c.chats} ${c.quotes.map(x => x.raw + ' ' + x.en).join(' ')}`.toLowerCase();
+        if (hay.includes(q)) hits.push({ section: 'Conflicts & Beef', tab: 'beef', id: c.id, title: c.title, date: c.date, summary: c.hook, quote: c.quotes[0] });
+      });
+
+      SUS_FILES.forEach(s => {
+        const hay = `${s.badge} ${s.title} ${s.summary} ${(s.pills || []).join(' ')} ${s.quotes.map(x => x.raw + ' ' + x.en).join(' ')}`.toLowerCase();
+        if (hay.includes(q)) hits.push({ section: 'Secrets & Sus', tab: 'sus', id: s.id, title: s.title, date: s.date, summary: s.summary, quote: s.quotes[0] });
+      });
+
+      CHAT_RECEIPTS.forEach(ch => {
+        const hay = `${ch.name} ${ch.preview} ${ch.items.map(x => x.title + ' ' + x.raw + ' ' + x.en).join(' ')}`.toLowerCase();
+        if (hay.includes(q)) hits.push({ section: 'Chat Receipts', tab: 'chats', id: ch.id, title: ch.name, date: `${ch.items.length} receipts`, summary: ch.preview, quote: { sender: ch.name, side: 'left', raw: ch.items[0].raw, en: ch.items[0].en } });
+      });
+
+      document.getElementById('searchCountBadge').textContent = `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}`;
+
+      const listEl = document.getElementById('searchResultsList');
+      if (hits.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 p-8 text-center">
+            <p class="text-sm font-semibold">No receipts matched “${esc(state.searchQuery)}”</p>
+            <p class="text-xs text-slate-400 mt-1">Try searching for Dhana, Meenakshi, revaa, playboy, or Adarsh.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = hits.map(h => `
+        <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-white/10 p-4 space-y-2.5 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300">${esc(h.section)}</span>
+            <button data-jump-tab="${h.tab}" data-jump-id="${h.id}" class="jump-btn text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline flex items-center gap-1">
+              <span>View in Section</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div>
+            <div class="font-bold text-sm">${esc(h.title)} <span class="text-xs font-normal text-slate-400">• ${esc(h.date)}</span></div>
+            <p class="text-[13px] sm:text-xs text-slate-600 dark:text-slate-400 mt-1">${esc(h.summary)}</p>
+          </div>
+          ${h.quote ? renderBubble(h.quote) : ''}
+        </div>
+      `).join('');
+
+      bindJumpButtons();
+    }
+
+    // =========================================================================
+    // NAVIGATION & INTERACTIONS
+    // =========================================================================
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function jumpTo(tabId, targetId) {
+      state.searchQuery = '';
+      syncSearchInputs();
+      state.activeTab = tabId;
+      if (tabId === 'dating') {
+        state.datingFilter = 'All';
+        state.expandedDating.add(targetId);
+      } else if (tabId === 'beef') {
+        state.beefFilter = 'All';
+        state.expandedBeef.add(targetId);
+      } else if (tabId === 'chats') {
+        state.chatTagFilter = 'All';
+        state.expandedChats.add(targetId);
+      }
+      renderAll();
+      setTimeout(() => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('flash-highlight');
+          setTimeout(() => el.classList.remove('flash-highlight'), 2200);
+        }
+      }, 60);
+    }
+
+    function bindJumpButtons() {
+      document.querySelectorAll('.jump-btn').forEach(btn => {
+        btn.onclick = () => jumpTo(btn.dataset.jumpTab, btn.dataset.jumpId);
+      });
+    }
+
+    function syncSearchInputs() {
+      const d = document.getElementById('desktopSearchInput');
+      const m = document.getElementById('mobileSearchInput');
+      const clearBtn = document.getElementById('desktopClearSearch');
+      if (d) d.value = state.searchQuery;
+      if (m) m.value = state.searchQuery;
+      if (clearBtn) clearBtn.classList.toggle('hidden', !state.searchQuery);
+    }
+
+    function syncTranslationUI() {
+      const knob = document.getElementById('desktopTranslateKnob');
+      const toggle = document.getElementById('desktopTranslateToggle');
+      const mBtn = document.getElementById('mobileTranslateBtn');
+      const mText = document.getElementById('mobileTranslateText');
+      if (toggle && knob) {
+        toggle.setAttribute('aria-checked', String(state.showTranslations));
+        toggle.classList.toggle('bg-violet-600', state.showTranslations);
+        toggle.classList.toggle('bg-slate-300', !state.showTranslations);
+        toggle.classList.toggle('dark:bg-slate-700', !state.showTranslations);
+        knob.classList.toggle('translate-x-5', state.showTranslations);
+        knob.classList.toggle('translate-x-0.5', !state.showTranslations);
+      }
+      if (mText && mBtn) {
+        mText.textContent = state.showTranslations ? 'ON' : 'OFF';
+        mBtn.classList.toggle('bg-violet-600', state.showTranslations);
+        mBtn.classList.toggle('text-white', state.showTranslations);
+        mBtn.classList.toggle('bg-slate-200', !state.showTranslations);
+        mBtn.classList.toggle('dark:bg-white/10', !state.showTranslations);
+        mBtn.classList.toggle('text-slate-600', !state.showTranslations);
+        mBtn.classList.toggle('dark:text-slate-300', !state.showTranslations);
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('rf_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+    }
+
+    function openPaywall() {
+      document.getElementById('paywallModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closePaywall() {
+      document.getElementById('paywallModal').classList.add('hidden');
+    }
+
+    function renderAll() {
+      renderNavs();
+      renderCast();
+      renderDating();
+      renderBeef();
+      renderSus();
+      renderChats();
+      renderSearchResults();
+      syncTranslationUI();
+      bindJumpButtons();
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // BOOTSTRAP
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        const saved = localStorage.getItem('rf_theme');
+        if (saved === 'light') document.documentElement.classList.remove('dark');
+      } catch (e) {}
+
+      // Theme buttons
+      document.getElementById('mobileThemeBtn').addEventListener('click', toggleTheme);
+      document.getElementById('desktopThemeBtn').addEventListener('click', toggleTheme);
+
+      // Mobile brand -> Brief
+      document.getElementById('mobileBrandBtn').addEventListener('click', () => {
+        state.searchQuery = '';
+        syncSearchInputs();
+        switchTab('brief');
+      });
+
+      // Paywall buttons (all triggers)
+      document.querySelectorAll('.open-paywall-btn').forEach(btn => {
+        btn.addEventListener('click', openPaywall);
+      });
+      document.getElementById('closePaywallBtn').addEventListener('click', closePaywall);
+      document.getElementById('cancelPaywallBtn').addEventListener('click', closePaywall);
+      document.getElementById('paywallModal').addEventListener('click', e => {
+        if (e.target.id === 'paywallModal') closePaywall();
+      });
+
+      // Translation toggles
+      const flipTrans = () => {
+        state.showTranslations = !state.showTranslations;
+        renderAll();
+      };
+      document.getElementById('mobileTranslateBtn').addEventListener('click', flipTrans);
+      document.getElementById('desktopTranslateToggle').addEventListener('click', flipTrans);
+
+      // Next-tab CTA buttons
+      document.querySelectorAll('.next-tab-btn').forEach(b => {
+        b.addEventListener('click', () => switchTab(b.dataset.nextTab));
+      });
+
+      // Expand/collapse all chats
+      document.getElementById('toggleAllChatsBtn').addEventListener('click', () => {
+        state.allChatsExpanded = !state.allChatsExpanded;
+        if (state.allChatsExpanded) {
+          CHAT_RECEIPTS.forEach(c => state.expandedChats.add(c.id));
+        } else {
+          state.expandedChats.clear();
+        }
+        renderChats();
+        lucide.createIcons();
+      });
+
+      // Desktop search
+      const dInput = document.getElementById('desktopSearchInput');
+      dInput.addEventListener('input', e => {
+        state.searchQuery = e.target.value;
+        syncSearchInputs();
+        renderAll();
+      });
+      document.getElementById('desktopClearSearch').addEventListener('click', () => {
+        state.searchQuery = '';
+        syncSearchInputs();
+        renderAll();
+      });
+
+      // Mobile search modal
+      const modal = document.getElementById('mobileSearchModal');
+      const mInput = document.getElementById('mobileSearchInput');
+      document.getElementById('mobileSearchBtn').addEventListener('click', () => {
+        modal.classList.remove('hidden');
+        setTimeout(() => mInput.focus(), 40);
+      });
+      document.getElementById('closeMobileSearch').addEventListener('click', () => {
+        modal.classList.add('hidden');
+      });
+      modal.addEventListener('click', e => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+      mInput.addEventListener('input', e => {
+        state.searchQuery = e.target.value;
+        syncSearchInputs();
+        renderAll();
+      });
+      document.querySelectorAll('.quick-search-pill').forEach(p => {
+        p.addEventListener('click', () => {
+          state.searchQuery = p.dataset.quickSearch;
+          syncSearchInputs();
+          modal.classList.add('hidden');
+          renderAll();
+        });
+      });
+
+      // Clear all filters
+      document.getElementById('clearAllFiltersBtn').addEventListener('click', () => {
+        state.searchQuery = '';
+        syncSearchInputs();
+        renderAll();
+      });
+
+      // Reading progress bar
+      window.addEventListener('scroll', () => {
+        const doc = document.documentElement;
+        const max = doc.scrollHeight - doc.clientHeight;
+        const pct = max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0;
+        document.getElementById('scrollProgress').style.width = `${pct}%`;
+      }, { passive: true });
+
+      renderAll();
+    });
+  </script>
+</body>
+</html>

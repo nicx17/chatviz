@@ -1,0 +1,6 @@
+{
+  "name": "Rishikesh Files",
+  "description": "Privacy-first chat history viewer for Instagram exports with Instagram Web UI and clean JSON export support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

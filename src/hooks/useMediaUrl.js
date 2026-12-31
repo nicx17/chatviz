@@ -15,9 +15,10 @@ export const MediaContext = createContext(null);
  *
  * @returns {string | null}
  */
-export function useMediaUrl(name) {
+export function useMediaUrl(name, quality = 'high') {
   const source = useContext(MediaContext);
-  const available = !!name && !!source?.has(name);
+  const directUrl = name && source?.getUrl ? source.getUrl(name, quality) : null;
+  const available = !directUrl && !!name && !!source?.has(name);
   const [entry, setEntry] = useState(null);
 
   useEffect(() => {
@@ -40,6 +41,7 @@ export function useMediaUrl(name) {
     };
   }, [available, source, name]);
 
+  if (directUrl) return directUrl;
   return available && entry?.name === name ? entry.url : null;
 }
 

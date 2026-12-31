@@ -1,76 +1,83 @@
 import { useState, useCallback, useRef } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, FileArchive, FileJson, FolderOpen } from 'lucide-react';
 import { Scribble, BubbleTail, TypingDots, LockDoodle, DoodleField } from './Doodles.jsx';
 
-const ACCEPTED = /\.(json|txt|zip)$/i;
-
-const HOW_TO = [
-  {
-    id: 'instagram',
-    label: 'Instagram',
-    dot: 'ig-gradient',
-    steps: [
-      'Settings → Your activity → Download your information',
-      'Choose Messages, in JSON format',
-      <>Add the <code>message_*.json</code> files</>,
-    ],
-  },
-  {
-    id: 'snapchat',
-    label: 'Snapchat',
-    dot: 'bg-yellow-400',
-    steps: [
-      'accounts.snapchat.com → My Data',
-      'Choose JSON and include Chat History',
-      <>Add <code>chat_history.json</code></>,
-    ],
-  },
-  {
-    id: 'whatsapp',
-    label: 'WhatsApp',
-    dot: 'bg-green-600',
-    steps: [
-      'Open the chat → ⋮ → Export chat',
-      'Include media to see photos and voice notes',
-      <>Add the <code>.zip</code> (or the <code>.txt</code> inside it)</>,
-    ],
-  },
+const INSTAGRAM_STEPS = [
+  <>Instagram → <strong>Accounts Center</strong> → <strong>Your information and permissions</strong> → <strong>Export your information</strong></>,
+  <>Choose <strong>Messages</strong> in either <strong>JSON</strong> or <strong>HTML</strong> format</>,
+  <>Tap <strong>Choose Instagram .zip</strong> above and pick the full downloaded <code>.zip</code> file (or pick <code>message_*.json</code> / <code>message_*.html</code> files or the unzipped folder)</>,
 ];
 
-function HowToExport() {
-  const [open, setOpen] = useState(null);
-  const platform = HOW_TO.find((p) => p.id === open);
+/**
+ * Recursively collects File objects from a DataTransferItem entry (supports
+ * dragging unzipped Instagram export folders straight onto the drop zone).
+ */
+async function readEntry(entry, prefix = '') {
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => {
+      entry.file(resolve, reject);
+    });
+    const relativePath = prefix ? `${prefix}/${file.name}` : file.name;
+    return [{ file, relativePath }];
+  }
+  if (!entry.isDirectory) return [];
 
+  const reader = entry.createReader();
+  const children = [];
+  let batch;
+  do {
+    batch = await new Promise((resolve, reject) => {
+      reader.readEntries(resolve, reject);
+    });
+    children.push(...batch);
+  } while (batch.length > 0);
+
+  const dirPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+  const nested = [];
+  for (const child of children) {
+    nested.push(...(await readEntry(child, dirPath)));
+  }
+  return nested;
+}
+
+async function filesFromDrop(dataTransfer) {
+  const items = Array.from(dataTransfer.items || []);
+  const entries = items
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter(Boolean);
+
+  if (entries.some((entry) => entry.isDirectory)) {
+    const collected = [];
+    for (const entry of entries) {
+      const list = await readEntry(entry);
+      for (const { file, relativePath } of list) {
+        if (relativePath && !file.webkitRelativePath) {
+          Object.defineProperty(file, 'relativePath', { value: relativePath, configurable: true });
+        }
+        collected.push(file);
+      }
+    }
+    return collected;
+  }
+
+  return Array.from(dataTransfer.files || []);
+}
+
+function HowToExport() {
   return (
     <section className="home-howto" aria-labelledby="howto-heading">
-      <h2 id="howto-heading" className="text-sm font-medium text-ig-text-secondary">How to export</h2>
-      <div className="mt-2.5 flex flex-wrap gap-2">
-        {HOW_TO.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => setOpen(open === p.id ? null : p.id)}
-            aria-expanded={open === p.id}
-            aria-controls="howto-steps"
-            className="howto-chip"
-          >
-            <span className={`h-2.5 w-2.5 rounded-full ${p.dot}`} aria-hidden="true" />
-            {p.label}
-          </button>
+      <h2 id="howto-heading" className="flex items-center gap-2 text-sm font-medium text-ig-text-secondary">
+        <span className="h-2.5 w-2.5 rounded-full ig-gradient" aria-hidden="true" />
+        How to export from Instagram
+      </h2>
+      <ol className="howto-steps" aria-label="Instagram export steps">
+        {INSTAGRAM_STEPS.map((step, i) => (
+          <li key={i}>
+            <span className="howto-num" aria-hidden="true">{i + 1}</span>
+            <span>{step}</span>
+          </li>
         ))}
-      </div>
-      <div id="howto-steps">
-        {platform && (
-          <ol key={platform.id} className="howto-steps animate-fade-in" aria-label={`${platform.label} export steps`}>
-            {platform.steps.map((step, i) => (
-              <li key={i}>
-                <span className="howto-num" aria-hidden="true">{i + 1}</span>
-                <span>{step}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+      </ol>
     </section>
   );
 }
@@ -84,27 +91,38 @@ function PromptText({ busy, dragOver }) {
       </span>
     );
   }
-  if (dragOver) return 'Let go to open it';
+  if (dragOver) return 'Let go to open your export';
   return (
     <>
-      <span className="pointer-coarse:hidden">Drop your chat export here</span>
-      <span className="hidden pointer-coarse:inline">Pick the chat you exported</span>
+      <span className="pointer-coarse:hidden">Drop your Instagram export .zip here</span>
+      <span className="hidden pointer-coarse:inline">Pick your Instagram export below</span>
     </>
   );
 }
 
 /**
- * Landing screen: header, headline, a doodled chat that doubles as the file
- * drop target, export help, messages and (as children) the vault, re-import
- * and library panels. `compact` drops the illustration so returning users
- * see their panels sooner. Input is ignored while `busy`.
+ * Landing screen: header, headline, a doodled chat drop target, explicit
+ * file-picker buttons (full .zip, message JSON/HTML files, or unzipped folder),
+ * export instructions, and (as children) the vault, re-import and library
+ * panels. `compact` drops the illustration so returning users see their
+ * panels sooner. Input is ignored while `busy`.
  */
 export default function DropZone({ onFiles, error, busy, notice, compact, headerActions, children }) {
   const [dragOver, setDragOver] = useState(false);
-  const inputRef = useRef(null);
+  const zipInputRef = useRef(null);
+  const jsonInputRef = useRef(null);
+  const folderInputRef = useRef(null);
 
-  const openPicker = useCallback(() => {
-    if (!busy) inputRef.current?.click();
+  const openZipPicker = useCallback(() => {
+    if (!busy) zipInputRef.current?.click();
+  }, [busy]);
+
+  const openJsonPicker = useCallback(() => {
+    if (!busy) jsonInputRef.current?.click();
+  }, [busy]);
+
+  const openFolderPicker = useCallback(() => {
+    if (!busy) folderInputRef.current?.click();
   }, [busy]);
 
   const handleDragOver = useCallback((e) => {
@@ -122,15 +140,13 @@ export default function DropZone({ onFiles, error, busy, notice, compact, header
   }, []);
 
   const handleDrop = useCallback(
-    (e) => {
+    async (e) => {
       e.preventDefault();
       e.stopPropagation();
       setDragOver(false);
       if (busy) return;
 
-      const files = Array.from(e.dataTransfer.files || []).filter((f) =>
-        ACCEPTED.test(f.name),
-      );
+      const files = await filesFromDrop(e.dataTransfer);
       if (files.length > 0) {
         onFiles(files);
       }
@@ -140,9 +156,7 @@ export default function DropZone({ onFiles, error, busy, notice, compact, header
 
   const handleInputChange = useCallback(
     (e) => {
-      const files = Array.from(e.target.files || []).filter((f) =>
-        ACCEPTED.test(f.name),
-      );
+      const files = Array.from(e.target.files || []);
       if (files.length > 0) {
         onFiles(files);
       }
@@ -159,8 +173,8 @@ export default function DropZone({ onFiles, error, busy, notice, compact, header
       {/* Above <main>: the theme picker's popover opens down over it */}
       <header className="relative z-20 mx-auto flex w-full max-w-md items-center justify-between px-4 pt-3 sm:px-6 sm:pt-5 lg:max-w-5xl">
         <div className="flex items-center gap-2.5">
-          <img src="/favicon.svg" alt="" width="36" height="36" className="h-9 w-9 rounded-[10px]" />
-          <span className="font-display text-xl font-bold tracking-tight text-ig-text-primary">ChatViz</span>
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="36" height="36" className="h-9 w-9 rounded-[10px]" />
+          <span className="truncate font-display text-base font-bold tracking-tight text-ig-text-primary sm:text-xl">THE_RISHIKESH_FILES</span>
         </div>
         {headerActions}
       </header>
@@ -170,17 +184,17 @@ export default function DropZone({ onFiles, error, busy, notice, compact, header
         <div className="home-grid mx-auto w-full max-w-md px-4 pb-14 pt-8 sm:px-6 lg:max-w-5xl lg:py-12">
           <div className="home-head">
             <h1 className="home-title font-display">Your chats,<br /> back in<br /> bubbles.</h1>
-            <p className="mt-4 text-ig-text-secondary">For Instagram, Snapchat and WhatsApp exports.</p>
+            <p className="mt-4 text-ig-text-secondary">Drop in your full Instagram export .zip (JSON or HTML), message files, or a compiled THE_RISHIKESH_FILES .json file.</p>
           </div>
 
           <div className="home-drop flex flex-col gap-4">
-            {/* Clicking anywhere opens the picker; keyboard users get the button */}
+            {/* Clicking the drop box opens the .zip picker; explicit buttons below cover all modes */}
             <div
               className={`chat-drop ${dragOver ? 'is-dragging' : ''} ${busy ? 'cursor-progress' : 'cursor-pointer'}`}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              onClick={openPicker}
+              onClick={openZipPicker}
               id="dropzone"
             >
               {!compact && (
@@ -211,27 +225,71 @@ export default function DropZone({ onFiles, error, busy, notice, compact, header
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  openPicker();
+                  openZipPicker();
                 }}
                 disabled={!!busy}
-                className="doodle-bubble doodle-out doodle-send"
+                className="doodle-bubble doodle-out doodle-send gap-2"
                 style={{ '--i': compact ? 1 : 4 }}
-                id="btn-choose-files"
+                id="btn-choose-zip"
               >
                 <BubbleTail />
-                Choose files
+                <FileArchive size={18} aria-hidden="true" />
+                Choose Instagram .zip
+              </button>
+            </div>
+
+            {/* Clear file-picker actions for every export format */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={openJsonPicker}
+                disabled={!!busy}
+                className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-ig-border-light bg-ig-surface px-4 py-2.5 text-sm font-medium text-ig-text-primary transition-colors hover:border-accent hover:bg-ig-surface-hover disabled:cursor-progress disabled:opacity-55"
+                id="btn-choose-json"
+              >
+                <FileJson size={17} className="shrink-0 text-accent" aria-hidden="true" />
+                Choose JSON / HTML
+              </button>
+              <button
+                type="button"
+                onClick={openFolderPicker}
+                disabled={!!busy}
+                className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-ig-border-light bg-ig-surface px-4 py-2.5 text-sm font-medium text-ig-text-primary transition-colors hover:border-accent hover:bg-ig-surface-hover disabled:cursor-progress disabled:opacity-55"
+                id="btn-choose-folder"
+              >
+                <FolderOpen size={17} className="shrink-0 text-accent" aria-hidden="true" />
+                Choose folder
               </button>
             </div>
 
             <input
-              ref={inputRef}
+              ref={zipInputRef}
               type="file"
-              accept=".json,.txt,.zip,application/json,text/plain,application/zip"
+              accept=".zip,application/zip,application/x-zip-compressed"
+              className="hidden"
+              onChange={handleInputChange}
+              id="file-input-zip"
+              aria-label="Choose Instagram export zip file"
+            />
+            <input
+              ref={jsonInputRef}
+              type="file"
+              accept=".json,.html,.htm,application/json,text/html"
               multiple
               className="hidden"
               onChange={handleInputChange}
-              id="file-input"
-              aria-label="File input"
+              id="file-input-json"
+              aria-label="Choose Instagram message JSON or HTML files"
+            />
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              webkitdirectory=""
+              className="hidden"
+              onChange={handleInputChange}
+              id="file-input-folder"
+              aria-label="Choose unzipped Instagram export folder"
             />
 
             {error && (

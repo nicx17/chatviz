@@ -65,6 +65,52 @@ function requireKeys() {
   return keys;
 }
 
+const LOCAL_KEYS_RECORD = 'local-keys';
+
+async function generateLocalKeys() {
+  const [aesKey, hmacKey] = await Promise.all([
+    crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']),
+    crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']),
+  ]);
+  return { aesKey, hmacKey };
+}
+
+/**
+ * Unlocks using stored local (no-password) keys if present and no passphrase
+ * vault has been configured. Never prompts or creates keys on its own.
+ */
+export async function unlockLocalIfExists() {
+  if (keys) return true;
+  const db = await getDB();
+  const [config, stored] = await Promise.all([
+    db.get('vault', 'config'),
+    db.get('vault', LOCAL_KEYS_RECORD),
+  ]);
+  if (config || !stored?.aesKey || !stored?.hmacKey) return false;
+  keys = stored;
+  return true;
+}
+
+/**
+ * Enables passwordless local persistence by reusing (or creating) non-extractable
+ * local WebCrypto keys in IndexedDB. Refuses if a passphrase vault already exists.
+ */
+export async function unlockLocal() {
+  if (keys) return keys;
+  const db = await getDB();
+  const config = await db.get('vault', 'config');
+  if (config) throw new Error('Storage is locked.');
+  const stored = await db.get('vault', LOCAL_KEYS_RECORD);
+  if (stored?.aesKey && stored?.hmacKey) {
+    keys = stored;
+    return keys;
+  }
+  const newKeys = await generateLocalKeys();
+  await db.put('vault', newKeys, LOCAL_KEYS_RECORD);
+  keys = newKeys;
+  return keys;
+}
+
 /** Key range covering every media entry of one chat. */
 function mediaRange(chatKey) {
   // Arrays sort after strings, so [key, []] is above every [key, name]

@@ -1,162 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import { parseImport } from '../index.js';
-import { parseWhatsApp, detectDateOrder, titleFromFilename } from '../whatsapp.js';
-import { fixEncoding, classifyInstagramContent } from '../instagram.js';
-import { getSnapTimestamp } from '../snapchat.js';
+import { fixEncoding, classifyInstagramContent, normalizeMediaPath } from '../instagram.js';
 import { formatDateHeader, findIndexAtOrAfter, computeStats, getBubblePosition } from '../../utils/layout.js';
 
 // ---------------------------------------------------------------------------
-// WhatsApp
-// ---------------------------------------------------------------------------
-
-describe('WhatsApp parser', () => {
-  it('parses Android 12h format with multiline messages and system lines', () => {
-    const text = [
-      '31/12/23, 9:41\u202fPM - Messages and calls are end-to-end encrypted. No one outside of this chat can read them.',
-      '31/12/23, 9:42\u202fPM - Alice: Happy new year!',
-      'See you tomorrow',
-      '31/12/23, 9:43\u202fPM - Bob: You too',
-      '01/01/24, 12:05\u202fAM - Bob: IMG-20240101-WA0001.jpg (file attached)',
-      'Fireworks!',
-      '01/01/24, 12:06\u202fAM - Alice: <Media omitted>',
-    ].join('\n');
-
-    const chat = parseWhatsApp(text, { locale: 'en-GB' });
-    expect(chat.platform).toBe('whatsapp');
-    expect(chat.participants).toEqual(['Alice', 'Bob']);
-    expect(chat.messages).toHaveLength(5);
-
-    const [sys, alice, bob, photo, omitted] = chat.messages;
-    expect(sys.type).toBe('System');
-    expect(alice.content).toBe('Happy new year!\nSee you tomorrow');
-    expect(new Date(alice.timestamp)).toEqual(new Date(2023, 11, 31, 21, 42));
-    expect(bob.sender).toBe('Bob');
-    expect(photo.photos).toEqual([{ uri: 'IMG-20240101-WA0001.jpg' }]);
-    expect(photo.content).toBe('Fireworks!');
-    expect(new Date(photo.timestamp)).toEqual(new Date(2024, 0, 1, 0, 5));
-    expect(omitted.photos).toHaveLength(1);
-    expect(omitted.content).toBe('');
-  });
-
-  it('parses iOS bracketed 24h format with seconds, LRM marks and attachments', () => {
-    const text = [
-      '[12/03/2024, 14:05:09] Alice: hi',
-      '\u200e[12/03/2024, 14:06:10] Bob: \u200e<attached: 00000012-AUDIO-2024-03-12-14-06-10.opus>',
-      '[25/03/2024, 08:00:00] Bob: This message was deleted',
-      '[25/03/2024, 08:00:01] Alice: You deleted this message',
-      '[25/03/2024, 08:00:02] Alice: edited text <This message was edited>',
-    ].join('\n');
-
-    const chat = parseWhatsApp(text, { locale: 'en-US' });
-    // 25 in first field forces DMY despite en-US fallback
-    expect(new Date(chat.messages[0].timestamp)).toEqual(new Date(2024, 2, 12, 14, 5, 9));
-    expect(chat.messages[1].audioFiles).toEqual([{ uri: '00000012-AUDIO-2024-03-12-14-06-10.opus' }]);
-    expect(chat.messages[2].isUnsent).toBe(true);
-    expect(chat.messages[4].content).toBe('edited text');
-    // "You deleted this message" identifies you
-    expect(chat.you).toBe('Alice');
-    expect(chat.youConfident).toBe(true);
-  });
-
-  it('detects month-first dates', () => {
-    const text = '12/31/23, 21:41 - Alice: hi\n1/2/24, 08:00 - Bob: yo';
-    const chat = parseWhatsApp(text, { locale: 'en-GB' });
-    expect(new Date(chat.messages[0].timestamp)).toEqual(new Date(2023, 11, 31, 21, 41));
-    expect(new Date(chat.messages[1].timestamp)).toEqual(new Date(2024, 0, 2, 8, 0));
-  });
-
-  it('detectDateOrder falls back to locale when ambiguous', () => {
-    expect(detectDateOrder([[1, 2, 24]], 'en-US')).toBe('MDY');
-    expect(detectDateOrder([[1, 2, 24]], 'de-DE')).toBe('DMY');
-    expect(detectDateOrder([[2024, 1, 2]], 'en-US')).toBe('YMD');
-  });
-
-  it('extracts title from filename', () => {
-    expect(titleFromFilename('WhatsApp Chat with Alice.txt')).toBe('Alice');
-    expect(titleFromFilename('WhatsApp Chat - Team 🚀.zip')).toBe('Team 🚀');
-    expect(titleFromFilename('_chat.txt')).toBe('');
-  });
-
-  it('imports a zip with media', async () => {
-    const zip = zipSync({
-      '_chat.txt': strToU8('[12/03/2024, 14:05:09] Alice: <attached: 00000001-PHOTO-2024-03-12.jpg>\n'),
-      '00000001-PHOTO-2024-03-12.jpg': new Uint8Array([0xff, 0xd8, 0xff]),
-    });
-    const [chat] = await parseImport(
-      [{ name: 'WhatsApp Chat - Alice.zip', blob: new Blob([zip]) }],
-      { locale: 'en-GB' },
-    );
-    expect(chat.title).toBe('Alice');
-    expect(chat.messages[0].photos[0].uri).toBe('00000001-PHOTO-2024-03-12.jpg');
-    expect(chat.media).toHaveLength(1);
-    expect(chat.media[0].name).toBe('00000001-PHOTO-2024-03-12.jpg');
-    expect(chat.media[0].blob.type).toBe('image/jpeg');
-  });
-
-  it('rejects a random .txt', async () => {
-    await expect(parseImport([{ name: 'notes.txt', text: 'hello world' }])).rejects.toThrow(/not a WhatsApp/);
-  });
-
-  it('keeps identical messages sent within the same minute', () => {
-    // Android exports have minute precision, so bursts share a timestamp
-    const text = [
-      '31/12/23, 21:41 - Alice: IMG-20231231-WA0001.jpg (file attached)',
-      '31/12/23, 21:41 - Alice: IMG-20231231-WA0002.jpg (file attached)',
-      '31/12/23, 21:41 - Alice: IMG-20231231-WA0003.jpg (file attached)',
-      '31/12/23, 21:42 - Bob: ok',
-      '31/12/23, 21:42 - Bob: ok',
-      '31/12/23, 21:43 - Bob: <Media omitted>',
-      '31/12/23, 21:43 - Bob: <Media omitted>',
-    ].join('\n');
-    const chat = parseWhatsApp(text, { locale: 'en-GB' });
-    expect(chat.messages).toHaveLength(7);
-    expect(chat.messages.slice(0, 3).map((m) => m.photos[0].uri)).toEqual([
-      'IMG-20231231-WA0001.jpg', 'IMG-20231231-WA0002.jpg', 'IMG-20231231-WA0003.jpg',
-    ]);
-  });
-
-  it('treats iOS group events as system messages, not a participant', () => {
-    // iOS writes group events as "<group name>: ‎<event>"
-    const text = [
-      '[31/12/23, 21:40:00] Family: ‎Messages and calls are end-to-end encrypted.',
-      '[31/12/23, 21:40:05] Family: ‎Alice added Bob',
-      '[31/12/23, 21:41:00] Alice: hi',
-      '[31/12/23, 21:41:30] Bob: hey',
-    ].join('\n');
-    const chat = parseWhatsApp(text, { locale: 'en-GB' });
-    expect(chat.participants).toEqual(['Alice', 'Bob']);
-    expect(chat.messages.slice(0, 2).map((m) => [m.type, m.content])).toEqual([
-      ['System', 'Messages and calls are end-to-end encrypted.'],
-      ['System', 'Alice added Bob'],
-    ]);
-  });
-
-  it('keeps marked iOS lines from real senders, except known notices', () => {
-    const text = [
-      '[31/12/23, 21:40:00] Alice: ‎Messages and calls are end-to-end encrypted.',
-      '[31/12/23, 21:41:00] Alice: hi',
-      '[31/12/23, 21:42:00] Alice: ‎Location: https://maps.google.com/?q=1,2',
-      '[31/12/23, 21:43:00] Bob: hey',
-    ].join('\n');
-    const chat = parseWhatsApp(text, { locale: 'en-GB' });
-    expect(chat.messages[0].type).toBe('System');
-    expect(chat.messages[2]).toMatchObject({ type: 'Generic', sender: 'Alice', content: 'Location: https://maps.google.com/?q=1,2' });
-  });
-
-  it('does not mistake an Android event containing ": " for a sender', () => {
-    const text = [
-      '31/12/23, 21:40 - Alice changed the subject to "Trip: Rome"',
-      '31/12/23, 21:41 - Alice: hi',
-    ].join('\n');
-    const chat = parseWhatsApp(text, { locale: 'en-GB' });
-    expect(chat.participants).toEqual(['Alice']);
-    expect(chat.messages[0]).toMatchObject({ type: 'System', content: 'Alice changed the subject to "Trip: Rome"' });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Zip reading
+// Zip helper
 // ---------------------------------------------------------------------------
 
 /**
@@ -193,51 +42,12 @@ function toZip64(zip) {
   return new Blob([zip.slice(0, eocdAt), rec, loc, tail]);
 }
 
-describe('zip reading', () => {
-  const chatTxt = strToU8([
-    '[12/03/2024, 14:05:09] Alice: <attached: 00000001-PHOTO-2024-03-12.jpg>',
-    '[12/03/2024, 14:05:10] Alice: <attached: 00000002-AUDIO-2024-03-12.opus>',
-  ].join('\n'));
-  const photo = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
-  const audio = new Uint8Array(4096).map((_, i) => i % 7); // compressible
-
-  it('reads stored and deflated entries in subfolders', async () => {
-    const zip = zipSync({
-      'Chat/_chat.txt': [chatTxt, { level: 6 }],
-      'Chat/00000001-PHOTO-2024-03-12.jpg': [photo, { level: 0 }],
-      'Chat/00000002-AUDIO-2024-03-12.opus': [audio, { level: 9 }],
-      '__MACOSX/Chat/._00000001-PHOTO-2024-03-12.jpg': new Uint8Array([0]),
-    });
-    const [chat] = await parseImport([{ name: 'WhatsApp Chat - Alice.zip', blob: new Blob([zip]) }], { locale: 'en-GB' });
-
-    expect(chat.messages).toHaveLength(2);
-    expect(chat.media.map((m) => m.name).sort()).toEqual([
-      '00000001-PHOTO-2024-03-12.jpg', '00000002-AUDIO-2024-03-12.opus',
-    ]);
-    const byName = Object.fromEntries(chat.media.map((m) => [m.name, m.blob]));
-    expect(new Uint8Array(await byName['00000001-PHOTO-2024-03-12.jpg'].arrayBuffer())).toEqual(photo);
-    expect(new Uint8Array(await byName['00000002-AUDIO-2024-03-12.opus'].arrayBuffer())).toEqual(audio);
-    expect(byName['00000002-AUDIO-2024-03-12.opus'].type).toBe('audio/ogg');
-  });
-
-  it('reads Zip64 archives', async () => {
-    const zip = zipSync({ '_chat.txt': chatTxt, '00000001-PHOTO-2024-03-12.jpg': [photo, { level: 0 }] });
-    const [chat] = await parseImport([{ name: 'WhatsApp Chat - Alice.zip', blob: toZip64(zip) }], { locale: 'en-GB' });
-    expect(chat.messages).toHaveLength(2);
-    expect(chat.media).toHaveLength(1);
-  });
-
-  it('rejects a file that is not a zip', async () => {
-    await expect(parseImport([{ name: 'x.zip', blob: new Blob(['not a zip']) }])).rejects.toThrow(/not a valid zip/);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // Instagram
 // ---------------------------------------------------------------------------
 
 describe('Instagram parser', () => {
-  const file = (participants, title, messages) =>
+  const json = (participants, title, messages) =>
     JSON.stringify({ participants: participants.map((name) => ({ name })), title, messages });
 
   it('fixes mojibake', () => {
@@ -245,13 +55,20 @@ describe('Instagram parser', () => {
     expect(fixEncoding('café')).toBe('café'); // invalid as UTF-8 bytes -> untouched
   });
 
+  it('normalizes media paths consistently', () => {
+    expect(normalizeMediaPath('./your_instagram_activity\\messages/inbox/a/photos/1.jpg'))
+      .toBe('your_instagram_activity/messages/inbox/a/photos/1.jpg');
+    expect(normalizeMediaPath('/messages/inbox/a/photos/1.jpg'))
+      .toBe('messages/inbox/a/photos/1.jpg');
+  });
+
   it('merges multi-file threads and infers you from the title', async () => {
     const chats = await parseImport([
-      { name: 'message_1.json', text: file(['Nick', 'Alex'], 'Alex', [
+      { name: 'message_1.json', text: json(['Nick', 'Alex'], 'Alex', [
         { sender_name: 'Alex', timestamp_ms: 3, content: 'c' },
         { sender_name: 'Alex', timestamp_ms: 2, content: 'b' },
       ]) },
-      { name: 'message_2.json', text: file(['Nick', 'Alex'], 'Alex', [
+      { name: 'message_2.json', text: json(['Nick', 'Alex'], 'Alex', [
         { sender_name: 'Nick', timestamp_ms: 1, content: 'a' },
         { sender_name: 'Alex', timestamp_ms: 2, content: 'b' }, // duplicate
       ]) },
@@ -266,12 +83,12 @@ describe('Instagram parser', () => {
   it('removes only the overlap between files, keeping real repeats', async () => {
     const long = 'x'.repeat(40);
     const chats = await parseImport([
-      { name: 'message_1.json', text: file(['Nick', 'Alex'], 'Alex', [
+      { name: 'message_1.json', text: json(['Nick', 'Alex'], 'Alex', [
         { sender_name: 'Alex', timestamp_ms: 5, content: 'ok' },
         { sender_name: 'Alex', timestamp_ms: 5, content: 'ok' },
         { sender_name: 'Alex', timestamp_ms: 6, content: `${long} first` },
       ]) },
-      { name: 'message_2.json', text: file(['Nick', 'Alex'], 'Alex', [
+      { name: 'message_2.json', text: json(['Nick', 'Alex'], 'Alex', [
         { sender_name: 'Alex', timestamp_ms: 5, content: 'ok' }, // overlaps file 1
         { sender_name: 'Alex', timestamp_ms: 6, content: `${long} second` }, // same 40-char prefix, different text
       ]) },
@@ -281,9 +98,8 @@ describe('Instagram parser', () => {
   });
 
   it('turns reaction notifications into reaction events', async () => {
-    // Real exports encode these with the Latin-1 mojibake too
     const mojibakeLaugh = '\u00f0\u009f\u0098\u0082';
-    const [chat] = await parseImport([{ name: 'message_1.json', text: file(['Nick', 'Alex'], 'Alex', [
+    const [chat] = await parseImport([{ name: 'message_1.json', text: json(['Nick', 'Alex'], 'Alex', [
       { sender_name: 'Alex', timestamp_ms: 1, content: 'joke' },
       { sender_name: 'Nick', timestamp_ms: 2, content: `Reacted ${mojibakeLaugh} to your message ` },
       { sender_name: 'Alex', timestamp_ms: 3, content: 'Liked a message' },
@@ -294,7 +110,6 @@ describe('Instagram parser', () => {
     expect(laugh).toMatchObject({ type: 'Reaction', reaction: '😂', content: '' });
     expect(like).toMatchObject({ type: 'Reaction', reaction: '❤️', content: '' });
 
-    // Reaction events neither count as messages nor join bubble groups
     const withSent = chat.messages.map((m) => ({ ...m, isSent: m.sender === 'Nick' }));
     expect(computeStats(withSent).totalMessages).toBe(2);
     expect(getBubblePosition(chat.messages, 3)).toBe('solo');
@@ -306,42 +121,255 @@ describe('Instagram parser', () => {
     expect(classifyInstagramContent('Reacted to your message lol', 'Alex', false).type).toBeNull();
   });
 
-  it('splits different threads and finds the common participant', async () => {
+  it('splits different threads, separates same-member groups, and finds the owner', async () => {
     const chats = await parseImport([
-      { name: 'a.json', text: file(['Me', 'Ann', 'Bo'], 'Group', [{ sender_name: 'Ann', timestamp_ms: 1, content: 'x' }]) },
-      { name: 'b.json', text: file(['Me', 'Cy'], 'Something', [{ sender_name: 'Cy', timestamp_ms: 1, content: 'y' }]) },
+      { name: 'a.json', text: json(['Me', 'Ann', 'Bo'], 'Trip', [{ sender_name: 'Ann', timestamp_ms: 1, content: 'x' }]) },
+      { name: 'b.json', text: json(['Me', 'Ann', 'Bo'], 'Work', [{ sender_name: 'Bo', timestamp_ms: 2, content: 'z' }]) },
+      { name: 'c.json', text: json(['Me', 'Cy'], 'Cy', [{ sender_name: 'Cy', timestamp_ms: 3, content: 'y' }]) },
     ]);
-    expect(chats).toHaveLength(2);
+    expect(chats).toHaveLength(3);
     expect(chats.every((c) => c.you === 'Me' && c.youConfident)).toBe(true);
-    expect(chats[0].id).not.toBe(chats[1].id);
+    expect(new Set(chats.map((c) => c.id)).size).toBe(3);
+  });
+
+  it('infers you across a full export even if one thread omits your account', async () => {
+    const chats = await parseImport([
+      { name: 'm1.json', text: json(['Me', 'A'], 'A', [{ sender_name: 'A', timestamp_ms: 1, content: '1' }]) },
+      { name: 'm2.json', text: json(['Me', 'B'], 'B', [{ sender_name: 'B', timestamp_ms: 2, content: '2' }]) },
+      { name: 'm3.json', text: json(['Me', 'C'], 'C', [{ sender_name: 'C', timestamp_ms: 3, content: '3' }]) },
+      { name: 'm4.json', text: json(['Deleted User'], 'Deleted User', [{ sender_name: 'Deleted User', timestamp_ms: 4, content: '4' }]) },
+    ]);
+    const withMe = chats.filter((c) => c.participants.includes('Me'));
+    expect(withMe.every((c) => c.you === 'Me' && c.youConfident)).toBe(true);
   });
 });
 
 // ---------------------------------------------------------------------------
-// Snapchat
+// Full Instagram export zip & folder
 // ---------------------------------------------------------------------------
 
-describe('Snapchat parser', () => {
-  const msg = (From, IsSender, ms, Content) => ({
-    From, IsSender, Content, 'Media Type': 'TEXT',
-    Created: new Date(ms).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC'),
-    'Created(microseconds)': ms,
+describe('Instagram full export zip', () => {
+  const photo = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
+  const gif = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+  const unrelated = new Uint8Array([9, 9, 9]);
+
+  const makeFullZipBytes = () => {
+    const alexMsg1 = strToU8(JSON.stringify({
+      participants: [{ name: 'Me' }, { name: 'Alex' }],
+      title: 'Alex',
+      messages: [
+        {
+          sender_name: 'Alex',
+          timestamp_ms: 2000,
+          content: 'Check this out',
+          photos: [{ uri: 'your_instagram_activity/messages/inbox/alex_1/photos/pic.jpg' }],
+          gifs: [{ uri: 'messages/inbox/alex_1/gifs/wave.gif' }],
+        },
+      ],
+    }));
+    const alexMsg2 = strToU8(JSON.stringify({
+      participants: [{ name: 'Me' }, { name: 'Alex' }],
+      title: 'Alex',
+      messages: [{ sender_name: 'Me', timestamp_ms: 1000, content: 'Hey!' }],
+    }));
+    const requestMsg = strToU8(JSON.stringify({
+      participants: [{ name: 'Me' }, { name: 'Sam' }],
+      title: 'Sam',
+      messages: [{ sender_name: 'Sam', timestamp_ms: 3000, content: 'Yo' }],
+    }));
+
+    return zipSync({
+      'your_instagram_activity/messages/inbox/alex_1/message_1.json': [alexMsg1, { level: 6 }],
+      'your_instagram_activity/messages/inbox/alex_1/message_2.json': [alexMsg2, { level: 6 }],
+      'your_instagram_activity/messages/inbox/alex_1/photos/pic.jpg': [photo, { level: 0 }],
+      'your_instagram_activity/messages/inbox/alex_1/gifs/wave.gif': [gif, { level: 0 }],
+      'your_instagram_activity/messages/message_requests/sam_2/message_1.json': [requestMsg, { level: 6 }],
+      // Non-message data in a full export should be ignored
+      'your_instagram_activity/likes/liked_posts.json': strToU8('{"likes_media_likes": []}'),
+      'media/posts/202601/unrelated.jpg': [unrelated, { level: 0 }],
+      '__MACOSX/your_instagram_activity/messages/inbox/alex_1/._message_1.json': new Uint8Array([0]),
+    });
+  };
+
+  it('extracts all threads and links only referenced media', async () => {
+    const zip = makeFullZipBytes();
+    const chats = await parseImport([{ name: 'instagram-me-2026.zip', blob: new Blob([zip]) }]);
+
+    expect(chats).toHaveLength(2);
+    const alex = chats.find((c) => c.title === 'Alex');
+    const sam = chats.find((c) => c.title === 'Sam');
+
+    expect(alex.messages.map((m) => m.content)).toEqual(['Hey!', 'Check this out']);
+    expect(alex.you).toBe('Me');
+    expect(sam.messages).toHaveLength(1);
+    expect(sam.media).toHaveLength(0);
+
+    expect(alex.media.map((m) => m.name).sort()).toEqual([
+      'messages/inbox/alex_1/gifs/wave.gif',
+      'your_instagram_activity/messages/inbox/alex_1/photos/pic.jpg',
+    ]);
+    const photoMedia = alex.media.find((m) => m.name.endsWith('pic.jpg'));
+    expect(new Uint8Array(await photoMedia.blob.arrayBuffer())).toEqual(photo);
+    expect(photoMedia.blob.type).toBe('image/jpeg');
   });
 
-  it('keeps every conversation', async () => {
-    const data = {
-      alex: [msg('alex', false, 1790936162000, 'hi'), msg('me', true, 1790936163000, 'yo')],
-      sam: [msg('sam', false, 1790936164000, 'hey')],
-    };
-    const chats = await parseImport([{ name: 'chat_history.json', text: JSON.stringify(data) }]);
-    expect(chats.map((c) => c.title)).toEqual(['alex', 'sam']);
-    expect(chats[0].you).toBe('me');
+  it('reads Zip64 full Instagram archives', async () => {
+    const chats = await parseImport([
+      { name: 'instagram-zip64.zip', blob: toZip64(makeFullZipBytes()) },
+    ]);
+    expect(chats).toHaveLength(2);
+    expect(chats.find((c) => c.title === 'Alex').media).toHaveLength(2);
   });
 
-  it('handles millisecond and microsecond timestamps', () => {
-    expect(getSnapTimestamp({ 'Created(microseconds)': 1790936162000 })).toBe(1790936162000);
-    expect(getSnapTimestamp({ 'Created(microseconds)': 1790936162000123 })).toBe(1790936162000);
-    expect(getSnapTimestamp({ Created: '2026-10-02 10:16:02 UTC' })).toBe(1790936162000);
+  it('links media from an unzipped folder via relativePath', async () => {
+    const chats = await parseImport([
+      {
+        name: 'message_1.json',
+        relativePath: 'ig-export/your_instagram_activity/messages/inbox/alex_1/message_1.json',
+        text: JSON.stringify({
+          participants: [{ name: 'Me' }, { name: 'Alex' }],
+          title: 'Alex',
+          messages: [{
+            sender_name: 'Alex',
+            timestamp_ms: 1,
+            content: '',
+            photos: [{ uri: 'your_instagram_activity/messages/inbox/alex_1/photos/pic.jpg' }],
+          }],
+        }),
+      },
+      {
+        name: 'pic.jpg',
+        relativePath: 'ig-export/your_instagram_activity/messages/inbox/alex_1/photos/pic.jpg',
+        blob: new Blob([photo], { type: 'image/jpeg' }),
+      },
+    ]);
+    expect(chats[0].media).toHaveLength(1);
+    expect(chats[0].media[0].name).toBe('your_instagram_activity/messages/inbox/alex_1/photos/pic.jpg');
+  });
+
+  it('parses an Instagram HTML export zip with threads, reactions, and media', async () => {
+    const alexHtml = strToU8(`<!DOCTYPE html>
+<html>
+<head><title>Alex | Instagram</title></head>
+<body>
+  <header><h1>Alex</h1></header>
+  <main role="main">
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder">
+      <div class="_3-95 _a6-h _a6-i">Participants: Me, Alex</div>
+      <div class="_3-95 _2let"></div>
+    </div>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder">
+      <h2 class="_3-95 _2pim _a6-h _a6-i">Alex</h2>
+      <div class="_3-95 _2let _a6-p">
+        <div>
+          <div></div>
+          <div>Check this &#x1f602;<br/>Second line &amp; more</div>
+          <div><img src="your_instagram_activity/messages/inbox/alex_1/photos/my%20pic.jpg" class="_a6_o _3-96" /></div>
+          <div><video src="photos/../videos/clip.mp4" class="_a6_o _3-96" controls="1"></video></div>
+          <ul class="_a6-q">
+            <li><span>❤️</span><span>Me</span></li>
+            <li>😂Alex</li>
+          </ul>
+        </div>
+      </div>
+      <div class="_3-94 _a6-o">Oct 02, 2024 10:16 am</div>
+    </div>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder">
+      <h2 class="_3-95 _2pim _a6-h _a6-i">Me</h2>
+      <div class="_3-95 _2let _a6-p">
+        <div>
+          <div>Hey!</div>
+          <div><a href="https://example.com/post">Cool post</a></div>
+        </div>
+      </div>
+      <div class="_3-94 _a6-o">Oct 02, 2024 10:15 am</div>
+    </div>
+  </main>
+</body>
+</html>`);
+    const samHtml = strToU8(`<!DOCTYPE html>
+<html>
+<head><title>Sam</title></head>
+<body>
+  <div class="pam _3-95 _2pi0 _2lej uiBoxWhite noborder">
+    <div class="_3-96 _2pio _2lek _2lel">Sam</div>
+    <div class="_3-96 _2let">Legacy hello</div>
+    <div class="_3-94 _2lem">Oct 03, 2024, 9:05 PM</div>
+  </div>
+</body>
+</html>`);
+
+    const htmlZip = zipSync({
+      'your_instagram_activity/messages/inbox/alex_1/message_1.html': [alexHtml, { level: 6 }],
+      'your_instagram_activity/messages/inbox/alex_1/photos/my pic.jpg': [photo, { level: 0 }],
+      'your_instagram_activity/messages/inbox/alex_1/videos/clip.mp4': [unrelated, { level: 0 }],
+      'your_instagram_activity/messages/message_requests/sam_2/message_1.html': [samHtml, { level: 6 }],
+      'your_instagram_activity/likes/liked_posts.html': strToU8('<html></html>'),
+      'media/posts/unrelated.jpg': [unrelated, { level: 0 }],
+    });
+
+    const chats = await parseImport([{ name: 'instagram-html.zip', blob: new Blob([htmlZip]) }]);
+    expect(chats).toHaveLength(2);
+
+    const alex = chats.find((c) => c.title === 'Alex');
+    const sam = chats.find((c) => c.title === 'Sam');
+    expect(alex.you).toBe('Me');
+    expect(alex.messages).toHaveLength(2);
+    expect(alex.messages[0].content).toBe('Hey!');
+    expect(alex.messages[0].share).toEqual({ link: 'https://example.com/post', text: 'Cool post' });
+    expect(alex.messages[1].content).toBe('Check this 😂\nSecond line & more');
+    expect(alex.messages[1].reactions).toEqual([
+      { emoji: '❤️', actor: 'Me' },
+      { emoji: '😂', actor: 'Alex' },
+    ]);
+    expect(alex.media.map((m) => m.name).sort()).toEqual([
+      'your_instagram_activity/messages/inbox/alex_1/photos/my pic.jpg',
+      'your_instagram_activity/messages/inbox/alex_1/videos/clip.mp4',
+    ]);
+
+    expect(sam.messages).toHaveLength(1);
+    expect(sam.messages[0].content).toBe('Legacy hello');
+    expect(sam.media).toHaveLength(0);
+  });
+
+  it('parses loose Instagram HTML files with media via relativePath', async () => {
+    const html = `<html><head><title>Alex</title></head><body>
+      <main>
+        <section class="_a6-g">
+          <h2 class="_a6-h">Alex</h2>
+          <div class="_a6-p"><div><img src="photos/pic.jpg" class="_a6_o" /><script>alert(1)</script>Safe text</div></div>
+          <div class="_a6-o">2 Oct 2024, 14:30</div>
+        </section>
+      </main>
+    </body></html>`;
+    const chats = await parseImport([
+      {
+        name: 'message_1.html',
+        relativePath: 'ig-html/your_instagram_activity/messages/inbox/alex_1/message_1.html',
+        text: html,
+      },
+      {
+        name: 'pic.jpg',
+        relativePath: 'ig-html/your_instagram_activity/messages/inbox/alex_1/photos/pic.jpg',
+        blob: new Blob([photo], { type: 'image/jpeg' }),
+      },
+    ]);
+    expect(chats).toHaveLength(1);
+    expect(chats[0].messages[0].content).toBe('Safe text');
+    expect(chats[0].media).toHaveLength(1);
+    expect(chats[0].media[0].name).toBe('your_instagram_activity/messages/inbox/alex_1/photos/pic.jpg');
+  });
+
+  it('rejects a zip without Instagram messages', async () => {
+    const emptyZip = zipSync({ 'notes.txt': strToU8('hello') });
+    await expect(
+      parseImport([{ name: 'random.zip', blob: new Blob([emptyZip]) }]),
+    ).rejects.toThrow(/No Instagram messages found/);
+  });
+
+  it('rejects invalid zips and non-Instagram files', async () => {
+    await expect(parseImport([{ name: 'x.zip', blob: new Blob(['not a zip']) }])).rejects.toThrow(/not a valid zip/);
+    await expect(parseImport([{ name: 'notes.txt', text: 'hello world' }])).rejects.toThrow(/Instagram export/);
   });
 });
 

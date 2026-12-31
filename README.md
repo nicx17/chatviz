@@ -2,7 +2,7 @@
   <img src="logo.svg" alt="ChatViz logo" width="160">
 </p>
 
-<h1 align="center">ChatViz</h1>
+<h1 align="center">THE_RISHIKESH_FILES</h1>
 
 <p align="center">
   A privacy-first viewer for your Instagram, Snapchat and WhatsApp chat exports.<br>

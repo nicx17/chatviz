@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rishikesh Files</string>
+    <string name="brand_archive_title">THE_RISHIKESH_FILES</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_reels">Reels</string>
+    <string name="tab_messages">Messages</string>
+    <string name="tab_import">Import</string>
+    <string name="tab_classic">Classic</string>
+    <string name="loading_files_title">Loading files…</string>
+    <string name="loading_chats_hint">Chats appear first, then photos, feed media, and videos load automatically.</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_import_files">Import files</string>
+    <string name="action_load_archive">Load release archive</string>
+    <string name="action_ask_ai">Ask AI</string>
+    <string name="action_export_json">Export JSON</string>
+    <string name="action_shuffle">Shuffle</string>
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_send">Send</string>
+    <string name="cd_app_logo">Rishikesh Files Logo</string>
+    <string name="cd_search_messages">Search messages</string>
+    <string name="cd_swap_sides">Swap sides</string>
+    <string name="cd_toggle_timestamps">Toggle timestamps</string>
+    <string name="cd_chat_media">View chat media gallery</string>
+    <string name="cd_ask_ai">Ask AI about this chat</string>
+    <string name="cd_theme_picker">Theme and accent picker</string>
+    <string name="cd_like">Like</string>
+    <string name="cd_save">Save</string>
+    <string name="cd_settings">AI settings</string>
+    <string name="cd_export_json">Export compiled JSON</string>
+    <string name="cd_logout">Clear session</string>
+    <string name="ai_privacy_note">Note: Free auto-routing tiers on Kilo Gateway may log prompts and outputs. Do not send sensitive passwords or private secrets.</string>
+</resources>

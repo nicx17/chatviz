@@ -6,7 +6,7 @@ import { THEMES, ACCENTS, setAppearance, useAppearance } from '../theme.js';
  * Palette button with a popover for the background theme and accent colour.
  * Each tile renders inside its own data-theme, so it previews that theme.
  */
-export default function ThemePicker() {
+export default function ThemePicker({ placement = 'bottom' } = {}) {
   const [open, setOpen] = useState(false);
   const { theme, accent } = useAppearance();
   const rootRef = useRef(null);
@@ -26,6 +26,10 @@ export default function ThemePicker() {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  const popoverPosition = placement === 'top'
+    ? 'bottom-full right-0 mb-2'
+    : 'right-0 top-full mt-2';
 
   return (
     <div ref={rootRef} className="relative">
@@ -47,7 +51,7 @@ export default function ThemePicker() {
         <div
           role="dialog"
           aria-label="Theme"
-          className="absolute right-0 top-full z-30 mt-2 flex w-[min(20rem,calc(100vw-1rem))] flex-col gap-4 rounded-2xl border border-ig-border-light bg-ig-surface-elevated p-4 shadow-2xl shadow-black/40 animate-fade-in"
+          className={`absolute z-30 flex w-[min(20rem,calc(100vw-1rem))] flex-col gap-4 rounded-2xl border border-ig-border-light bg-ig-surface-elevated p-4 shadow-2xl shadow-black/40 animate-fade-in ${popoverPosition}`}
         >
           <div className="flex flex-col gap-2">
             <p className="text-xs font-medium text-ig-text-secondary" id="theme-bg-label">Background</p>

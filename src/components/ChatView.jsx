@@ -107,7 +107,7 @@ export default function ChatView({
   return (
     <div
       ref={parentRef}
-      className="flex-1 overflow-y-auto overflow-x-hidden"
+      className="gpu-scroll flex-1 overflow-y-auto overflow-x-hidden"
       id="chat-scroll-container"
     >
       <div

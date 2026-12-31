@@ -1,10 +1,16 @@
 import { useState, useCallback, useRef, useEffect, useMemo, useDeferredValue } from 'react';
-import { ArrowLeft, Clock, ArrowRightLeft, Search, UserRound, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Clock, ArrowRightLeft, Search, UserRound, ChevronDown, LayoutGrid, Download, Maximize2, Minimize2 } from 'lucide-react';
 import ChatView from './ChatView.jsx';
+import CensoredChatView from './CensoredChatView.jsx';
 import StatsBar from './StatsBar.jsx';
 import ChatToolbar from './ChatToolbar.jsx';
+import ChatMediaGrid from './ChatMediaGrid.jsx';
+import AskAiSheet from './AskAiSheet.jsx';
+import MathiAiRing from './MathiAiRing.jsx';
 import ThemePicker from './ThemePicker.jsx';
 import { MediaContext } from '../hooks/useMediaUrl.js';
+import { useFullscreen } from '../hooks/useFullscreen.js';
+import { avatarGradientFor, avatarInitial } from '../utils/avatar.js';
 import { computeStats, findIndexAtOrAfter } from '../utils/layout.js';
 
 // ---------------------------------------------------------------------------
@@ -14,6 +20,8 @@ import { computeStats, findIndexAtOrAfter } from '../utils/layout.js';
 export default function ChatScreen({
   active,
   notice,
+  bgProgress,
+  onCancelBgLoad,
   onBack,
   onSetYou,
   showTimestamps,
@@ -22,9 +30,16 @@ export default function ChatScreen({
   onToggleInverted,
   searchOpen,
   onSearchOpenChange,
+  onSwitchToInstaUi,
+  onExportJson,
+  availableChats = [],
+  onLoadChatMessages,
 }) {
   const { meta } = active;
   const chatRef = useRef(null);
+  const [mediaGridOpen, setMediaGridOpen] = useState(false);
+  const [askAiOpen, setAskAiOpen] = useState(false);
+  const [aiHistory, setAiHistory] = useState([]);
 
   // isSent is derived from the chosen "you" so it can be changed any time
   const messages = useMemo(
@@ -37,7 +52,7 @@ export default function ChatScreen({
   // --- Search -------------------------------------------------------------
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const needle = searchOpen ? deferredQuery.trim().toLowerCase() : '';
+  const needle = searchOpen && !mediaGridOpen ? deferredQuery.trim().toLowerCase() : '';
 
   const matches = useMemo(() => {
     if (!needle) return [];
@@ -87,60 +102,121 @@ export default function ChatScreen({
     chatRef.current?.scrollToIndex(index);
   }, [messages]);
 
+  if (active.censored) {
+    return (
+      <div className="flex h-full flex-col bg-ig-bg">
+        <CensoredChatView meta={meta} onBack={onBack} showBackAlways />
+      </div>
+    );
+  }
+
   return (
     <MediaContext value={active.media}>
       <div className="flex h-full flex-col bg-ig-bg">
-        <ChatHeader
-          title={meta.title}
-          participants={meta.participants}
-          you={meta.you}
-          onSetYou={onSetYou}
-          onBack={onBack}
-          showTimestamps={showTimestamps}
-          onToggleTimestamps={onToggleTimestamps}
-          invertedView={invertedView}
-          onToggleInverted={onToggleInverted}
-          searchOpen={searchOpen}
-          onToggleSearch={() => (searchOpen ? closeSearch() : onSearchOpenChange(true))}
-        />
+        {bgProgress && (
+          <div
+            className="flex shrink-0 items-center gap-2 border-b border-accent/25 bg-ig-surface px-3 py-1.5 text-[11px] font-medium text-ig-text-secondary"
+            role="status"
+            aria-live="polite"
+          >
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">{bgProgress}</span>
+            {onCancelBgLoad && (
+              <button
+                type="button"
+                onClick={onCancelBgLoad}
+                className="flex h-6 shrink-0 items-center rounded-full border border-ig-border px-2 text-[10px] font-semibold hover:bg-ig-surface-hover"
+              >
+                Stop
+              </button>
+            )}
+          </div>
+        )}
 
-        {searchOpen && (
-          <ChatToolbar
-            query={query}
-            onQueryChange={setQuery}
-            matchCount={matches.length}
-            matchPos={matchPos}
-            onNext={() => step(-1)}
-            onPrev={() => step(1)}
-            onClose={closeSearch}
-            firstTs={meta.firstTs}
-            lastTs={meta.lastTs}
-            onJumpToDate={jumpToDate}
+        {mediaGridOpen ? (
+          <ChatMediaGrid
+            meta={meta}
+            messages={messages}
+            onBack={() => setMediaGridOpen(false)}
+            onOpenAi={() => setAskAiOpen(true)}
+            onSetYou={onSetYou}
+            showTimestamps={showTimestamps}
+            onToggleTimestamps={onToggleTimestamps}
+            invertedView={invertedView}
+            onToggleInverted={onToggleInverted}
+            initialSection="media"
+          />
+        ) : (
+          <>
+            <ChatHeader
+              title={meta.title}
+              participants={meta.participants}
+              you={meta.you}
+              onSetYou={onSetYou}
+              onBack={onBack}
+              onOpenMedia={() => setMediaGridOpen(true)}
+              onOpenAi={() => setAskAiOpen(true)}
+              showTimestamps={showTimestamps}
+              onToggleTimestamps={onToggleTimestamps}
+              invertedView={invertedView}
+              onToggleInverted={onToggleInverted}
+              searchOpen={searchOpen}
+              onToggleSearch={() => (searchOpen ? closeSearch() : onSearchOpenChange(true))}
+              onSwitchToInstaUi={onSwitchToInstaUi}
+              onExportJson={onExportJson}
+            />
+
+            {searchOpen && (
+              <ChatToolbar
+                query={query}
+                onQueryChange={setQuery}
+                matchCount={matches.length}
+                matchPos={matchPos}
+                onNext={() => step(-1)}
+                onPrev={() => step(1)}
+                onClose={closeSearch}
+                firstTs={meta.firstTs}
+                lastTs={meta.lastTs}
+                onJumpToDate={jumpToDate}
+              />
+            )}
+
+            {!meta.youConfident && meta.participants.length > 1 && (
+              <YouPrompt participants={meta.participants} onSetYou={onSetYou} />
+            )}
+
+            {notice && (
+              <p className="shrink-0 border-b border-warn-border bg-warn-bg px-4 py-2 text-xs text-warn">
+                {notice}
+              </p>
+            )}
+
+            <StatsBar stats={stats} />
+
+            <ChatView
+              ref={chatRef}
+              messages={messages}
+              showTimestamps={showTimestamps}
+              invertedView={invertedView}
+              isGroup={meta.participants.length > 2}
+              searchQuery={needle}
+              matchSet={matchSet}
+              activeMatch={activeMatch}
+            />
+          </>
+        )}
+
+        {askAiOpen && (
+          <AskAiSheet
+            meta={meta}
+            messages={messages}
+            history={aiHistory}
+            onHistoryChange={setAiHistory}
+            onClose={() => setAskAiOpen(false)}
+            availableChats={availableChats}
+            onLoadChatMessages={onLoadChatMessages}
           />
         )}
-
-        {!meta.youConfident && meta.participants.length > 1 && (
-          <YouPrompt participants={meta.participants} onSetYou={onSetYou} />
-        )}
-
-        {notice && (
-          <p className="shrink-0 border-b border-warn-border bg-warn-bg px-4 py-2 text-xs text-warn">
-            {notice}
-          </p>
-        )}
-
-        <StatsBar stats={stats} />
-
-        <ChatView
-          ref={chatRef}
-          messages={messages}
-          showTimestamps={showTimestamps}
-          invertedView={invertedView}
-          isGroup={meta.participants.length > 2}
-          searchQuery={needle}
-          matchSet={matchSet}
-          activeMatch={activeMatch}
-        />
       </div>
     </MediaContext>
   );
@@ -197,18 +273,23 @@ function ChatHeader({
   you,
   onSetYou,
   onBack,
+  onOpenMedia,
+  onOpenAi,
   showTimestamps,
   onToggleTimestamps,
   invertedView,
   onToggleInverted,
   searchOpen,
   onToggleSearch,
+  onSwitchToInstaUi,
+  onExportJson,
 }) {
   const otherName =
     participants.length <= 2
       ? title
       : `${title} · ${participants.length} participants`;
   const youKnown = participants.includes(you);
+  const { supported: fsSupported, isFullscreen, toggleFullscreen } = useFullscreen();
 
   return (
     <header className="flex shrink-0 items-center gap-1 border-b border-ig-border bg-ig-bg px-1.5 py-1.5 sm:gap-3 sm:px-4 sm:py-3">
@@ -221,15 +302,25 @@ function ChatHeader({
         <ArrowLeft size={22} />
       </button>
 
-      {/* Avatar (hidden on phones to leave room for the name) */}
-      <div className="hidden h-9 w-9 shrink-0 select-none items-center justify-center rounded-full bg-gradient-to-br from-ig-gradient-start via-ig-gradient-mid to-ig-gradient-end text-sm font-semibold text-white sm:flex">
-        {title.charAt(0).toUpperCase()}
-      </div>
+      {/* Avatar (hidden on narrow phones to leave room for the name) */}
+      <button
+        type="button"
+        onClick={onOpenMedia}
+        className={`emoji-font hidden h-9 w-9 shrink-0 select-none items-center justify-center rounded-full text-sm font-semibold text-white transition-opacity hover:opacity-90 sm:flex ${avatarGradientFor(title)}`}
+        aria-label={`View info and media for ${title}`}
+      >
+        {avatarInitial(title)}
+      </button>
 
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-[15px] font-semibold text-ig-text-primary sm:text-base">
+        <button
+          type="button"
+          onClick={onOpenMedia}
+          className="block max-w-full truncate text-left text-[15px] font-semibold text-ig-text-primary hover:underline sm:text-base"
+          aria-label={`Open media and info for ${title}`}
+        >
           {otherName}
-        </h1>
+        </button>
         {participants.length > 1 && (
           // The select is invisible and covers the label: it keeps the native
           // picker (best on phones) while its 16px font stops iOS zooming in
@@ -254,6 +345,19 @@ function ChatHeader({
       </div>
 
       <div className="flex shrink-0 items-center sm:gap-1.5">
+        {onOpenAi && (
+          <button
+            type="button"
+            onClick={onOpenAi}
+            className="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-ig-border bg-ig-surface px-2.5 text-xs font-semibold text-ig-text-primary transition-colors hover:border-accent hover:bg-ig-surface-hover sm:h-8 sm:px-3"
+            aria-label="Open Mathi AI for this chat"
+            title="Mathi AI (free router chain)"
+            id="btn-chat-ask-ai"
+          >
+            <MathiAiRing size={16} />
+            <span className="hidden sm:inline">Mathi AI</span>
+          </button>
+        )}
         <HeaderToggle
           on={searchOpen}
           onClick={onToggleSearch}
@@ -279,6 +383,36 @@ function ChatHeader({
           icon={Clock}
           id="btn-timestamps"
         />
+        {onExportJson && (
+          <HeaderToggle
+            on={false}
+            onClick={onExportJson}
+            label="Export compiled JSON"
+            shortLabel="Export"
+            icon={Download}
+            id="btn-chat-export"
+          />
+        )}
+        {onSwitchToInstaUi && (
+          <HeaderToggle
+            on={false}
+            onClick={onSwitchToInstaUi}
+            label="Switch to Insta UI"
+            shortLabel="Insta UI"
+            icon={LayoutGrid}
+            id="btn-insta-ui"
+          />
+        )}
+        {fsSupported && (
+          <HeaderToggle
+            on={isFullscreen}
+            onClick={toggleFullscreen}
+            label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+            shortLabel={isFullscreen ? 'Exit' : 'Full'}
+            icon={isFullscreen ? Minimize2 : Maximize2}
+            id="btn-chat-fullscreen"
+          />
+        )}
         <ThemePicker />
       </div>
     </header>

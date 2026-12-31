@@ -133,8 +133,15 @@ export async function openZip(blob) {
       const data = blob.slice(start, start + entry.compressedSize, type);
       if (entry.method === 0) return data;
       if (entry.method === 8) {
-        const out = new Uint8Array(entry.size);
-        return new Blob([inflateSync(new Uint8Array(await data.arrayBuffer()), { out })], { type });
+        const compressed = new Uint8Array(await data.arrayBuffer());
+        if (entry.size > 0) {
+          try {
+            return new Blob([inflateSync(compressed, { out: new Uint8Array(entry.size) })], { type });
+          } catch {
+            // Header size can occasionally disagree; retry without a pre-sized buffer
+          }
+        }
+        return new Blob([inflateSync(compressed)], { type });
       }
       throw new Error(`${entry.name} uses an unsupported compression method`);
     },
